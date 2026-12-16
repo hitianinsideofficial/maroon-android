@@ -475,6 +475,7 @@ fun DashboardScreen(
                     events = events,
                     tasks = tasks,
                     onViewAllTasks = { selectedTab = 1 },
+                    onTaskClick = { selectedTaskForDetail = it },
                     onViewAllMeetings = {
                         selectedTab = 3
                         moreSubSection = MoreSubSection.MEETINGS
@@ -550,6 +551,7 @@ private fun DashboardHomeTab(
     events: List<ClubEvent>,
     tasks: List<ClubTask>,
     onViewAllTasks: () -> Unit,
+    onTaskClick: (ClubTask) -> Unit,
     onViewAllMeetings: () -> Unit
 ) {
     val myTasks = tasks.filter { currentUser.uid in it.domainAssignees.keys }
@@ -711,7 +713,7 @@ private fun DashboardHomeTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp)
-                        .clickable { onViewAllTasks() },
+                        .clickable { onTaskClick(task) },
                     shape = RoundedCornerShape(10.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
                     border = BorderStroke(1.dp, Color(0xFFEAE0DC)),
@@ -1056,133 +1058,145 @@ private fun TasksTab(
                 val progress = computeTaskProgress(task)
                 val isDone = task.workflowStageEnum() == WorkflowStage.POSTED
                 val semanticGreen = Color(0xFF1E7E34)
+                val categoryIconRes = when (task.categoryEnum()) {
+                    TaskCategory.EVENT -> R.drawable.ic_task_event
+                    TaskCategory.POST -> R.drawable.ic_task_post
+                    TaskCategory.INSIDE_EVENT -> R.drawable.ic_task_other
+                }
+                val inlineMeta = if (task.categoryEnum() == TaskCategory.EVENT) {
+                    listOf(task.organisingBody, task.venue)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" • ")
+                        .ifBlank { "Event Coverage" }
+                } else {
+                    "Social Media Post"
+                }
+                val footerDate = if (task.categoryEnum() == TaskCategory.POST) {
+                    "Due ${task.deadline.ifBlank { task.eventDate.ifBlank { "TBD" } }}"
+                } else {
+                    listOf(task.eventDate, task.eventTime)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" • ")
+                        .ifBlank { "Date TBD" }
+                }
 
                 Card(
                     onClick = { onTaskClick(task) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFEAE0DC)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isDone) Color(0xFFFCFBFB) else Color.White
+                    ),
+                    border = BorderStroke(1.dp, Color(0xFFEDE4E0)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = if (isDone) 0.dp else 1.dp)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Row 1 — Header
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFFCEAEA),
+                                modifier = Modifier.size(36.dp)
                             ) {
-                                if (isDone) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = "Completed",
-                                        tint = semanticGreen,
-                                        modifier = Modifier.size(20.dp)
+                                Box(contentAlignment = Alignment.Center) {
+                                    Image(
+                                        painter = painterResource(id = categoryIconRes),
+                                        contentDescription = task.categoryEnum().displayName,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = task.title,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1A1112),
+                                    color = if (isDone) Color(0xFF5C4A4D) else Color(0xFF1A1112),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = inlineMeta,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF5C4A4D),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            val categoryIconRes = when (task.categoryEnum()) {
-                                TaskCategory.EVENT -> R.drawable.ic_task_event
-                                TaskCategory.POST -> R.drawable.ic_task_post
-                                TaskCategory.INSIDE_EVENT -> R.drawable.ic_task_other
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (isDone) Color(0xFFE6F4EA) else Color(0xFFFCEAEA)
+                            ) {
+                                Text(
+                                    text = if (isDone) "Done ✓" else task.workflowStageEnum().displayName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isDone) semanticGreen else Color(0xFF801313),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
                             }
-                            Image(
-                                painter = painterResource(id = categoryIconRes),
-                                contentDescription = task.categoryEnum().displayName,
-                                modifier = Modifier.size(30.dp)
+                        }
+
+                        // Row 2 — Subtle Progress Indicator (hidden when Done)
+                        if (!isDone) {
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(50)),
+                                color = Color(0xFF801313),
+                                trackColor = Color(0xFFF0E8E4)
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        // Row 3 — Clean Footer
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Stage: ${task.workflowStageEnum().displayName}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isDone) semanticGreen else Color(0xFF7F0000)
-                            )
-                            Text(
-                                text = "${(progress * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDone) semanticGreen else Color(0xFF5C4A4D)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(6.dp)),
-                            color = if (isDone) semanticGreen else Color(0xFF7F0000),
-                            trackColor = Color(0xFFF0E8E4)
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (task.categoryEnum() == TaskCategory.EVENT) {
-                                TaskMetaChip(Icons.Rounded.Business, task.organisingBody.ifBlank { "TBD" })
-                                TaskMetaChip(Icons.Rounded.LocationOn, task.venue.ifBlank { "TBD" })
-                                TaskMetaChip(Icons.Rounded.CalendarToday, task.eventDate.ifBlank { "TBD" })
-                                if (task.eventTime.isNotBlank()) {
-                                    TaskMetaChip(Icons.Rounded.Schedule, task.eventTime)
-                                }
-                            } else {
-                                TaskMetaChip(Icons.Rounded.CalendarToday, "Post: ${task.eventDate.ifBlank { "TBD" }}")
-                                TaskMetaChip(Icons.Rounded.Schedule, "Due: ${task.deadline.ifBlank { "TBD" }}")
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = Color(0xFFF0E8E4), thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        if (task.domainAssignees.isEmpty()) {
-                            Text(
-                                text = "Tap to assign members from domains",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF7F0000),
-                                fontWeight = FontWeight.Medium
-                            )
-                        } else {
-                            val entriesList = task.domainAssignees.entries.toList()
-                            val prEntry = entriesList.firstOrNull {
-                                it.value.endsWith("(${ClubDomain.PUBLIC_RELATIONS.displayName})")
-                            }
-                            val primaryEntry = prEntry ?: entriesList.first()
-                            val assigneeName = primaryEntry.value.substringBefore(" (")
-                            val assigneeRole = primaryEntry.value.substringAfter("(", "").substringBefore(")")
-                            val extraCount = entriesList.size - 1
-                            val stackedEntries = entriesList.take(3)
-                            val avatarSize = 28.dp
-                            val overlap = 10.dp
-                            val stackWidth = avatarSize + (avatarSize - overlap) * (stackedEntries.size - 1)
-
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
+                                Icon(
+                                    imageVector = if (task.categoryEnum() == TaskCategory.POST) Icons.Rounded.Schedule else Icons.Rounded.CalendarToday,
+                                    contentDescription = null,
+                                    tint = Color(0xFF8C7A7C),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = footerDate,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF5C4A4D)
+                                )
+                            }
+
+                            if (task.domainAssignees.isEmpty()) {
+                                Text(
+                                    text = "Unassigned",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF8C7A7C)
+                                )
+                            } else {
+                                val entriesList = task.domainAssignees.entries.toList()
+                                val stackedEntries = entriesList.take(3)
+                                val extraCount = entriesList.size - stackedEntries.size
+                                val totalCircles = stackedEntries.size + if (extraCount > 0) 1 else 0
+                                val avatarSize = 26.dp
+                                val overlap = 8.dp
+                                val stackWidth = avatarSize + (avatarSize - overlap) * (totalCircles - 1)
+
                                 Box(modifier = Modifier.width(stackWidth).height(avatarSize)) {
                                     stackedEntries.forEachIndexed { idx, (uid, label) ->
                                         val memberUser = users.find { it.uid == uid }
@@ -1217,26 +1231,30 @@ private fun TasksTab(
                                                         text = initials,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = Color(0xFF7F0000)
+                                                        color = Color(0xFF801313)
                                                     )
                                                 }
                                             }
                                         }
                                     }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (extraCount > 0) "$assigneeName +$extraCount more" else assigneeName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF1A1112)
-                                    )
-                                    if (assigneeRole.isNotBlank()) {
-                                        Text(
-                                            text = assigneeRole,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFF5C4A4D)
-                                        )
+                                    if (extraCount > 0) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color(0xFFF5ECE8),
+                                            border = BorderStroke(1.5.dp, Color.White),
+                                            modifier = Modifier
+                                                .offset(x = (avatarSize - overlap) * stackedEntries.size)
+                                                .size(avatarSize)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "+$extraCount",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF801313)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

@@ -473,10 +473,34 @@ fun SettingsPage(onBack: () -> Unit) {
 @Composable
 fun PrivacyPolicyPage(onBack: () -> Unit) {
     val sections = listOf(
-        "Internal Club Access" to "Maroon is an internal management application exclusively for Hitian Inside members. Public registration is not intended outside the club.",
-        "Data Stored in Firebase" to "Your name, club email, assigned domain, hierarchy role, tasks, and meeting schedules are stored securely in Google Firebase Authentication and Cloud Firestore.",
-        "Visibility & Permissions" to "Only authenticated club members can view team rosters, meetings, and tasks. Passwords are encrypted and managed by Firebase Auth.",
-        "Support & Removal" to "To update your domain or remove your account data, contact a Team & Domain Lead or the club Web/App Developer."
+        "1. Internal Club Scope" to
+            "Maroon is a private, internal operations application built exclusively for members of Hitian Inside. It is not intended for public distribution, commercial use, advertising, or third-party tracking. Access is restricted to verified club members across our media domains.",
+        "2. Information We Collect" to
+            "• Account & Profile Data: Full name, club/Google email address, assigned domain (Photographer, Video Editor, Graphic Designer, PR Manager, Content Writer, Web/App Developer), and hierarchy role.\n" +
+            "• Profile Photos: Optional cropped 1:1 profile pictures uploaded by you.\n" +
+            "• Operational & Workflow Data: Created tasks, event/post schedules, domain assignments, work submission timestamps, meeting agendas/links/venues, and leave applications.\n" +
+            "• Device Preferences: Local session preferences (such as 'Remember this device') stored on your device via Android SharedPreferences.",
+        "3. How We Use Your Data" to
+            "Your information is used strictly to:\n" +
+            "• Authenticate your identity and enforce role-based access control (RBAC).\n" +
+            "• Coordinate event coverage, social media post deadlines, and domain-wise worksheets.\n" +
+            "• Display team rosters, stacked task avatars, and meeting countdowns to fellow signed-in club members.\n" +
+            "• Record task submission progress and leave requests.",
+        "4. Third-Party Infrastructure" to
+            "Maroon relies on trusted infrastructure providers to operate:\n" +
+            "• Google Firebase Authentication: Manages email/password credentials and Google Sign-In tokens.\n" +
+            "• Google Cloud Firestore: Stores user profiles, tasks, meetings, and leave applications in real time.\n" +
+            "• ImageKit.io: Hosts cropped profile photos uploaded from your device and serves them securely over HTTPS.\n" +
+            "• Google Credential Manager: Facilitates native one-tap Google Sign-In on Android.",
+        "5. Security & Access Controls" to
+            "• All network communication with Firebase and ImageKit is encrypted in transit using HTTPS/TLS.\n" +
+            "• Passwords are never stored in plain text or accessible to club admins; they are managed directly by Firebase Auth.\n" +
+            "• Cloud Firestore Security Rules block all unauthenticated reads and writes. Only signed-in Hitian Inside members can view club data, and profile writes are restricted to the account owner.\n" +
+            "• Administrative deletion of members, meetings, or tasks is restricted to Team & Domain Leads and Developers.",
+        "6. Data Retention & Deletion" to
+            "Your profile and activity records remain stored while you are an active member of Hitian Inside. When a member leaves the club or requests removal, a Team & Domain Lead or Developer can delete their roster entry from the Admin Console and revoke their Firebase Auth account.",
+        "7. Your Rights & Contact" to
+            "You may update your profile photo at any time from the Account screen or sign out and disable 'Remember this device' on shared devices. For data corrections, domain changes, or full account deletion requests, please contact your Team & Domain Lead or the app developer at jcsyan7@gmail.com."
     )
 
     SubPageScaffold(title = "Privacy Policy", onBack = onBack) { padding ->
@@ -488,16 +512,42 @@ fun PrivacyPolicyPage(onBack: () -> Unit) {
             contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFCEAEA)),
+                    border = BorderStroke(1.dp, Color(0xFFF5D0D0))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Maroon — Hitian Inside",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF801313)
+                        )
+                        Text(
+                            text = "Effective Date: December 17, 2026 • Internal Club Policy",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF5C4A4D)
+                        )
+                    }
+                }
+            }
+
             items(sections) { (heading, body) ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
                     border = BorderStroke(1.dp, Color(0xFFEAE0DC))
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -506,7 +556,7 @@ fun PrivacyPolicyPage(onBack: () -> Unit) {
                             Icon(
                                 imageVector = Icons.Rounded.Security,
                                 contentDescription = null,
-                                tint = Color(0xFF7F0000),
+                                tint = Color(0xFF801313),
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -519,7 +569,8 @@ fun PrivacyPolicyPage(onBack: () -> Unit) {
                         Text(
                             text = body,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF5C4A4D)
+                            color = Color(0xFF5C4A4D),
+                            lineHeight = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp)
                         )
                     }
                 }
