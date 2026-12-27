@@ -258,8 +258,7 @@ class FirestoreClubRepository(
         return runCatching {
             tasksCollection.document(taskId).update("domainAssignees", domainAssignees).await()
             val taskTitle = previous.find { it.id == taskId }?.title ?: "a task"
-            val uids = domainAssignees.values
-                .flatMap { it.split(",") }
+            val uids = domainAssignees.keys
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
             com.hitianinside.app.notifications.PushNotificationClient.notifyTaskAssigned(taskTitle, uids)
