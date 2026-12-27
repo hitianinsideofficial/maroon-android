@@ -12,7 +12,7 @@ import java.net.URL
 class ImageKitStorageRepository : MediaStorageGateway {
     companion object {
         private const val UPLOAD_URL = "https://upload.imagekit.io/api/v1/files/upload"
-        private const val PRIVATE_KEY = "private_uDNQIvcD+u124PWqXvXI3BeFOMY="
+        private const val PRIVATE_KEY = "" // Keep private key out of version control
     }
 
     override suspend fun uploadImage(imageBytes: ByteArray, fileName: String): Result<String> =

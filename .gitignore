@@ -24,3 +24,10 @@ local.properties
 # OS files
 .DS_Store
 Thumbs.db
+
+# Keystores & secrets
+*.jks
+*.keystore
+*service-account*.json
+*firebase-adminsdk*.json
+local.properties
