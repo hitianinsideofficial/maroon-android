@@ -2181,12 +2181,13 @@ private fun TeamTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            val isLead = user.hierarchyEnum() == HierarchyLevel.TEAM_DOMAIN_LEAD
                             Image(
-                                painter = painterResource(id = domainIconRes),
+                                painter = painterResource(id = if (isLead) R.drawable.ic_team_lead else domainIconRes),
                                 contentDescription = null,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                            val subLabel = if (user.hierarchyEnum() == HierarchyLevel.TEAM_DOMAIN_LEAD) {
+                            val subLabel = if (isLead) {
                                 user.positionEnum()?.displayName ?: "Team & Domain Lead"
                             } else {
                                 user.domainEnum().displayName
@@ -3706,7 +3707,9 @@ private fun TaskDetailPage(
                                     ?.ifBlank { "M" }
 
                                 val domainMembers = users.filter {
-                                    it.domainEnum() == domain && it.uid !in task.domainAssignees.keys
+                                    it.hierarchyEnum() != HierarchyLevel.TEAM_DOMAIN_LEAD &&
+                                        it.domainEnum() == domain &&
+                                        it.uid !in task.domainAssignees.keys
                                 }
 
                                 Box {

@@ -1,4 +1,4 @@
-﻿package com.hitianinside.app.data.remote
+package com.hitianinside.app.data.remote
 
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
@@ -201,6 +201,10 @@ class FirestoreClubRepository(
             "createdAt" to Timestamp.now()
         )
         docRef.set(payload).await()
+        com.hitianinside.app.notifications.PushNotificationClient.notifyMeetingScheduled(
+            event.title,
+            "${event.eventDate} ${event.eventTime}".trim()
+        )
         docRef.id
     }
 
@@ -253,6 +257,12 @@ class FirestoreClubRepository(
         val previous = localCache.optimisticUpdateTask(taskId) { it.copy(domainAssignees = domainAssignees) }
         return runCatching {
             tasksCollection.document(taskId).update("domainAssignees", domainAssignees).await()
+            val taskTitle = previous.find { it.id == taskId }?.title ?: "a task"
+            val uids = domainAssignees.values
+                .flatMap { it.split(",") }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            com.hitianinside.app.notifications.PushNotificationClient.notifyTaskAssigned(taskTitle, uids)
         Unit
         }.onFailure {
             localCache.updateTasks(previous)
@@ -346,6 +356,7 @@ class FirestoreClubRepository(
             "createdAt" to Timestamp.now()
         )
         docRef.set(payload).await()
+        com.hitianinside.app.notifications.PushNotificationClient.notifyLeaveApplied(leave.userName)
         docRef.id
     }
 
