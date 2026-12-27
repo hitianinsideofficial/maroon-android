@@ -1,6 +1,7 @@
 package com.hitianinside.app.notifications
 
 import android.util.Log
+import com.hitianinside.app.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,9 +13,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object PushNotificationClient {
-    // TODO: Replace with your deployed Vercel URL (e.g. "https://maroon-notify.vercel.app")
-    private const val BASE_URL = "https://YOUR_VERCEL_APP.vercel.app"
-    private const val NOTIFY_SECRET = ""
+    private const val BASE_URL = "https://maroon-android-notifications-server.vercel.app"
+    private val NOTIFY_SECRET: String get() = BuildConfig.NOTIFY_SECRET
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
