@@ -17,7 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,12 +25,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hitianinside.app.ui.ClubViewModel
 import com.hitianinside.app.ui.screens.AuthScreen
 import com.hitianinside.app.ui.screens.CompleteGoogleProfileScreen
 import com.hitianinside.app.ui.screens.DashboardScreen
 import com.hitianinside.app.ui.theme.HitianInsideTheme
+import org.koin.androidx.compose.koinViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,12 +43,15 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             HitianInsideTheme {
-                val viewModel: ClubViewModel = viewModel()
-                val authState by viewModel.authState.collectAsState()
-                val users by viewModel.users.collectAsState()
-                val events by viewModel.events.collectAsState()
-                val tasks by viewModel.tasks.collectAsState()
-                val leaves by viewModel.leaves.collectAsState()
+                val viewModel: ClubViewModel = koinViewModel()
+                val authState by viewModel.authState.collectAsStateWithLifecycle()
+                val latestAppVersion by viewModel.latestAppVersion.collectAsStateWithLifecycle()
+                val users by viewModel.users.collectAsStateWithLifecycle()
+                val events by viewModel.events.collectAsStateWithLifecycle()
+                val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+                val leaves by viewModel.leaves.collectAsStateWithLifecycle()
+                val polls by viewModel.polls.collectAsStateWithLifecycle()
+                val ideas by viewModel.ideas.collectAsStateWithLifecycle()
 
                 val currentUser = authState.currentUser
                 when {
@@ -58,6 +61,7 @@ class MainActivity : ComponentActivity() {
                         onCompleteProfile = viewModel::completeGoogleProfile,
                         onCancelSignOut = viewModel::signOut
                     )
+
                     currentUser == null -> AuthScreen(
                         authState = authState,
                         onSignIn = viewModel::signIn,
@@ -66,13 +70,18 @@ class MainActivity : ComponentActivity() {
                         onGoogleError = viewModel::setAuthError,
                         onClearError = viewModel::clearError
                     )
+
                     else -> DashboardScreen(
                         currentUser = currentUser,
                         users = users,
                         events = events,
                         tasks = tasks,
                         leaves = leaves,
+                        polls = polls,
+                        ideas = ideas,
                         onSignOut = viewModel::signOut,
+                        hasPasswordProvider = viewModel.hasPasswordProvider(),
+                        onUpdatePassword = viewModel::updatePassword,
                         onCreateEvent = viewModel::createEvent,
                         onCreateTask = viewModel::createTask,
                         onAssignMemberToTask = viewModel::assignMemberToTask,
@@ -80,9 +89,25 @@ class MainActivity : ComponentActivity() {
                         onSubmitMyWork = viewModel::submitMyWork,
                         onMarkEventDone = viewModel::markEventDone,
                         onDeleteUser = viewModel::deleteUser,
+                        onUpdateMemberDetails = viewModel::updateMemberDetails,
                         onDeleteEvent = viewModel::deleteEvent,
                         onDeleteTask = viewModel::deleteTask,
                         onSubmitLeave = viewModel::submitLeave,
+                        onDeletePoll = viewModel::deletePoll,
+                        onDeleteLeave = viewModel::deleteLeave,
+                        onDeleteIdea = viewModel::deleteIdea,
+                        latestAppVersion = latestAppVersion,
+                        onUpdateLatestAppVersion = viewModel::updateLatestAppVersion,
+                        onUpdateLeaveStatus = viewModel::updateLeaveStatus,
+                        onCreatePoll = viewModel::createPoll,
+                        onMarkIdeaDone = viewModel::markIdeaDone,
+                        onVoteIdeaComment = viewModel::voteIdeaComment,
+                        onUpdateTaskDetails = viewModel::updateTaskDetails,
+                        onTerminatePoll = viewModel::terminatePoll,
+                        onVotePoll = viewModel::votePoll,
+                        onCreateIdea = viewModel::createIdea,
+                        observeIdeaComments = viewModel::observeIdeaComments,
+                        onAddIdeaComment = viewModel::addIdeaComment,
                         onUploadProfilePhoto = viewModel::uploadProfilePhoto
                     )
                 }

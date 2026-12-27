@@ -1,81 +1,101 @@
 package com.hitianinside.app.ui
 
-import android.app.Application
-import android.content.Context
-import androidx.lifecycle.AndroidViewModel
+import android.content.SharedPreferences
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.hitianinside.app.data.model.ClubDomain
-import com.hitianinside.app.data.model.ClubEvent
-import com.hitianinside.app.data.model.ClubTask
-import com.hitianinside.app.data.model.ClubUser
-import com.hitianinside.app.data.model.HierarchyLevel
-import com.hitianinside.app.data.model.LeaveApplication
-import com.hitianinside.app.data.model.MeetingType
-import com.hitianinside.app.data.model.TaskCategory
-import com.hitianinside.app.data.model.TaskStatus
-import com.hitianinside.app.data.model.WorkflowStage
-import com.hitianinside.app.data.repository.AuthRepository
-import com.hitianinside.app.data.repository.ClubRepository
-import com.hitianinside.app.data.repository.ImageKitUploader
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.hitianinside.app.domain.model.ClubDomain
+import com.hitianinside.app.domain.model.ClubEvent
+import com.hitianinside.app.domain.model.ClubIdea
+import com.hitianinside.app.domain.model.ClubPoll
+import com.hitianinside.app.domain.model.ClubTask
+import com.hitianinside.app.domain.model.ClubUser
+import com.hitianinside.app.domain.model.HierarchyLevel
+import com.hitianinside.app.domain.model.IdeaComment
+import com.hitianinside.app.domain.model.LeadPosition
+import com.hitianinside.app.domain.model.LeaveApplication
+import com.hitianinside.app.domain.model.MeetingType
+import com.hitianinside.app.domain.model.TaskCategory
+import com.hitianinside.app.domain.model.UiState
+import com.hitianinside.app.domain.repository.AuthGateway
+import com.hitianinside.app.domain.repository.ClubGateway
+import com.hitianinside.app.domain.repository.MediaStorageGateway
+import com.hitianinside.app.domain.usecase.AssignMemberToTaskUseCase
+import com.hitianinside.app.domain.usecase.CreateMeetingUseCase
+import com.hitianinside.app.domain.usecase.CreateTaskUseCase
+import com.hitianinside.app.domain.usecase.MarkMeetingDoneUseCase
+import com.hitianinside.app.domain.usecase.SubmitMyWorkUseCase
+import com.hitianinside.app.domain.usecase.UnassignMemberFromTaskUseCase
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@Immutable
 data class AuthUiState(
     val currentUser: ClubUser? = null,
     val needsGoogleProfileSetup: Boolean = false,
     val googleDefaultName: String = "",
+    val googleEmail: String = "",
+    val googlePhotoUrl: String = "",
     val isInitializing: Boolean = true,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
 
-class ClubViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val authRepository: AuthRepository = AuthRepository()
-    private val clubRepository: ClubRepository = ClubRepository()
-    private val prefs = application.getSharedPreferences("maroon_prefs", Context.MODE_PRIVATE)
+class ClubViewModel(
+    private val authGateway: AuthGateway,
+    private val clubGateway: ClubGateway,
+    private val mediaStorage: MediaStorageGateway,
+    private val createTaskUseCase: CreateTaskUseCase,
+    private val assignMemberToTaskUseCase: AssignMemberToTaskUseCase,
+    private val unassignMemberFromTaskUseCase: UnassignMemberFromTaskUseCase,
+    private val submitMyWorkUseCase: SubmitMyWorkUseCase,
+    private val createMeetingUseCase: CreateMeetingUseCase,
+    private val markMeetingDoneUseCase: MarkMeetingDoneUseCase,
+    private val prefs: SharedPreferences
+) : ViewModel() {
 
     private val _authState = MutableStateFlow(AuthUiState())
     val authState: StateFlow<AuthUiState> = _authState.asStateFlow()
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val users: StateFlow<List<ClubUser>> = _authState
-        .flatMapLatest { state ->
-            if (state.currentUser != null) clubRepository.observeAllUsers()
-            else flowOf(emptyList())
-        }
+    val users: StateFlow<List<ClubUser>> = clubGateway.observeAllUsers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val events: StateFlow<List<ClubEvent>> = _authState
-        .flatMapLatest { state ->
-            if (state.currentUser != null) clubRepository.observeEvents()
-            else flowOf(emptyList())
-        }
+    val events: StateFlow<List<ClubEvent>> = clubGateway.observeEvents()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val tasks: StateFlow<List<ClubTask>> = _authState
-        .flatMapLatest { state ->
-            if (state.currentUser != null) clubRepository.observeTasks()
-            else flowOf(emptyList())
-        }
+    val tasks: StateFlow<List<ClubTask>> = clubGateway.observeTasks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val leaves: StateFlow<List<LeaveApplication>> = _authState
-        .flatMapLatest { state ->
-            if (state.currentUser != null) clubRepository.observeLeaves()
-            else flowOf(emptyList())
-        }
+    val leaves: StateFlow<List<LeaveApplication>> = clubGateway.observeLeaves()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val polls: StateFlow<List<ClubPoll>> = clubGateway.observePolls()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val ideas: StateFlow<List<ClubIdea>> = clubGateway.observeIdeas()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val tasksUiState: StateFlow<UiState<List<ClubTask>>> = clubGateway.observeTasks()
+        .map { list -> if (list.isEmpty()) UiState.Empty else UiState.Success(list) }
+        .catch { emit(UiState.Error(it.localizedMessage ?: "Failed to load tasks")) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+
+    val eventsUiState: StateFlow<UiState<List<ClubEvent>>> = clubGateway.observeEvents()
+        .map { list -> if (list.isEmpty()) UiState.Empty else UiState.Success(list) }
+        .catch { emit(UiState.Error(it.localizedMessage ?: "Failed to load meetings")) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+
+    val usersUiState: StateFlow<UiState<List<ClubUser>>> = clubGateway.observeAllUsers()
+        .map { list -> if (list.isEmpty()) UiState.Empty else UiState.Success(list) }
+        .catch { emit(UiState.Error(it.localizedMessage ?: "Failed to load team")) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 
     init {
         restoreSession()
@@ -83,17 +103,18 @@ class ClubViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun restoreSession() {
         val rememberDevice = prefs.getBoolean("remember_device", true)
-        val firebaseUser = authRepository.currentFirebaseUser
-        if (!rememberDevice || firebaseUser == null) {
-            if (!rememberDevice && firebaseUser != null) {
-                authRepository.signOut()
+        val uid = authGateway.currentUid()
+        if (!rememberDevice || uid == null) {
+            if (!rememberDevice && uid != null) {
+                authGateway.signOut()
             }
             _authState.value = AuthUiState(currentUser = null, isInitializing = false)
             return
         }
         viewModelScope.launch {
-            runCatching { authRepository.fetchUserProfile(firebaseUser.uid) }
+            runCatching { authGateway.fetchUserProfile(uid) }
                 .onSuccess { user ->
+                    clubGateway.startSync()
                     _authState.value = AuthUiState(currentUser = user, isInitializing = false)
                 }
                 .onFailure {
@@ -106,15 +127,15 @@ class ClubViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putBoolean("remember_device", rememberDevice).apply()
         viewModelScope.launch {
             _authState.value = _authState.value.copy(isLoading = true, errorMessage = null)
-            authRepository.signIn(email, password)
+            authGateway.signIn(email, password)
                 .onSuccess { user ->
-                    _authState.value = AuthUiState(currentUser = user, isInitializing = false, isLoading = false)
+                    clubGateway.startSync()
+                    _authState.value = AuthUiState(currentUser = user, isInitializing = false)
                 }
                 .onFailure { err ->
                     _authState.value = AuthUiState(
                         currentUser = null,
                         isInitializing = false,
-                        isLoading = false,
                         errorMessage = err.localizedMessage ?: "Sign in failed"
                     )
                 }
@@ -126,20 +147,21 @@ class ClubViewModel(application: Application) : AndroidViewModel(application) {
         email: String,
         password: String,
         domain: ClubDomain,
-        hierarchyLevel: HierarchyLevel
+        hierarchyLevel: HierarchyLevel,
+        position: LeadPosition? = null
     ) {
         prefs.edit().putBoolean("remember_device", true).apply()
         viewModelScope.launch {
             _authState.value = _authState.value.copy(isLoading = true, errorMessage = null)
-            authRepository.registerInternalMember(name, email, password, domain, hierarchyLevel)
+            authGateway.registerInternalMember(name, email, password, domain, hierarchyLevel, position)
                 .onSuccess { user ->
-                    _authState.value = AuthUiState(currentUser = user, isInitializing = false, isLoading = false)
+                    clubGateway.startSync()
+                    _authState.value = AuthUiState(currentUser = user, isInitializing = false)
                 }
                 .onFailure { err ->
                     _authState.value = AuthUiState(
                         currentUser = null,
                         isInitializing = false,
-                        isLoading = false,
                         errorMessage = err.localizedMessage ?: "Registration failed"
                     )
                 }
@@ -150,15 +172,18 @@ class ClubViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putBoolean("remember_device", rememberDevice).apply()
         viewModelScope.launch {
             _authState.value = _authState.value.copy(isLoading = true, errorMessage = null)
-            authRepository.signInWithGoogleIdToken(idToken)
+            authGateway.signInWithGoogleIdToken(idToken)
                 .onSuccess { existingUser ->
                     if (existingUser != null) {
+                        clubGateway.startSync()
                         _authState.value = AuthUiState(currentUser = existingUser, isInitializing = false)
                     } else {
                         _authState.value = AuthUiState(
                             currentUser = null,
                             needsGoogleProfileSetup = true,
-                            googleDefaultName = authRepository.currentFirebaseUser?.displayName.orEmpty(),
+                            googleDefaultName = authGateway.currentDisplayName(),
+                            googleEmail = authGateway.currentEmail(),
+                            googlePhotoUrl = authGateway.currentPhotoUrl(),
                             isInitializing = false
                         )
                     }
@@ -173,15 +198,25 @@ class ClubViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun hasPasswordProvider(): Boolean = authGateway.hasPasswordProvider()
+
+    fun updatePassword(newPassword: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(authGateway.setOrUpdatePassword(newPassword))
+        }
+    }
+
     fun completeGoogleProfile(
         name: String,
         domain: ClubDomain,
-        hierarchyLevel: HierarchyLevel
+        hierarchyLevel: HierarchyLevel,
+        position: LeadPosition? = null
     ) {
         viewModelScope.launch {
             _authState.value = _authState.value.copy(isLoading = true, errorMessage = null)
-            authRepository.completeGoogleProfile(name, domain, hierarchyLevel)
+            authGateway.completeGoogleProfile(name, domain, hierarchyLevel, position)
                 .onSuccess { user ->
+                    clubGateway.startSync()
                     _authState.value = AuthUiState(currentUser = user, isInitializing = false)
                 }
                 .onFailure { err ->
@@ -198,7 +233,8 @@ class ClubViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signOut() {
-        authRepository.signOut()
+        clubGateway.stopSync()
+        authGateway.signOut()
         _authState.value = AuthUiState(isInitializing = false)
     }
 
@@ -218,19 +254,16 @@ class ClubViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val creator = _authState.value.currentUser ?: return
         viewModelScope.launch {
-            clubRepository.createEvent(
-                ClubEvent(
-                    title = title.trim(),
-                    description = description.trim(),
-                    meetingType = meetingType.name,
-                    locationOrLink = locationOrLink.trim(),
-                    eventDate = eventDate.trim(),
-                    eventTime = eventTime.trim(),
-                    domain = domain,
-                    createdByUid = creator.uid,
-                    createdByName = creator.name,
-                    assignedSeniorUids = assignedSeniorUids
-                )
+            createMeetingUseCase(
+                creator = creator,
+                title = title,
+                description = description,
+                meetingType = meetingType,
+                locationOrLink = locationOrLink,
+                eventDate = eventDate,
+                eventTime = eventTime,
+                domain = domain,
+                assignedSeniorUids = assignedSeniorUids
             )
         }
     }
@@ -245,121 +278,112 @@ class ClubViewModel(application: Application) : AndroidViewModel(application) {
         deadline: String
     ) {
         val creator = _authState.value.currentUser ?: return
-        val initialStage = if (category == TaskCategory.POST) WorkflowStage.DESIGN_CONTENT else WorkflowStage.COVERAGE
         viewModelScope.launch {
-            clubRepository.assignTask(
-                ClubTask(
-                    category = category.name,
-                    title = title.trim(),
-                    eventDate = eventDate.trim(),
-                    eventTime = eventTime.trim(),
-                    organisingBody = organisingBody.trim(),
-                    venue = venue.trim(),
-                    deadline = deadline.trim(),
-                    workflowStage = initialStage.name,
-                    createdByUid = creator.uid,
-                    createdByName = creator.name,
-                    status = TaskStatus.PENDING.name
-                )
+            createTaskUseCase(
+                creator = creator,
+                category = category,
+                title = title,
+                eventDate = eventDate,
+                eventTime = eventTime,
+                organisingBody = organisingBody,
+                venue = venue,
+                deadline = deadline
             )
         }
     }
 
     fun assignMemberToTask(task: ClubTask, member: ClubUser) {
-        val updated = task.domainAssignees.toMutableMap().apply {
-            put(member.uid, "${member.name} (${member.domainEnum().displayName})")
-        }
-        val (stage, status) = computeAutoStage(task.categoryEnum(), updated.size, task.submittedMembers.size)
-        viewModelScope.launch {
-            clubRepository.assignMemberToTask(task.id, updated)
-            clubRepository.updateTaskSubmissions(task.id, task.submittedMembers, stage.name, status)
-        }
+        viewModelScope.launch { assignMemberToTaskUseCase(task, member) }
     }
 
     fun unassignMemberFromTask(task: ClubTask, memberUid: String) {
-        val updatedAssignees = task.domainAssignees.toMutableMap().apply { remove(memberUid) }
-        val updatedSubmitted = task.submittedMembers.toMutableMap().apply { remove(memberUid) }
-        val (stage, status) = computeAutoStage(task.categoryEnum(), updatedAssignees.size, updatedSubmitted.size)
-        viewModelScope.launch {
-            clubRepository.assignMemberToTask(task.id, updatedAssignees)
-            clubRepository.updateTaskSubmissions(task.id, updatedSubmitted, stage.name, status)
-        }
+        viewModelScope.launch { unassignMemberFromTaskUseCase(task, memberUid) }
     }
 
     fun submitMyWork(task: ClubTask) {
         val uid = _authState.value.currentUser?.uid ?: return
-        if (uid !in task.domainAssignees.keys) return
-        val updatedSubmitted = task.submittedMembers.toMutableMap().apply {
-            put(uid, System.currentTimeMillis())
-        }
-        val (stage, status) = computeAutoStage(task.categoryEnum(), task.domainAssignees.size, updatedSubmitted.size)
-        viewModelScope.launch {
-            clubRepository.updateTaskSubmissions(task.id, updatedSubmitted, stage.name, status)
-        }
-    }
-
-    private fun computeAutoStage(
-        category: TaskCategory,
-        totalAssigned: Int,
-        submittedCount: Int
-    ): Pair<WorkflowStage, TaskStatus> {
-        val initial = if (category == TaskCategory.POST) WorkflowStage.DESIGN_CONTENT else WorkflowStage.COVERAGE
-        return when {
-            totalAssigned > 0 && submittedCount >= totalAssigned -> WorkflowStage.POSTED to TaskStatus.COMPLETED
-            submittedCount > 0 -> WorkflowStage.SENIOR_VERIFICATION to TaskStatus.IN_PROGRESS
-            totalAssigned > 0 -> (if (category == TaskCategory.POST) WorkflowStage.DESIGN_CONTENT else WorkflowStage.SORTING_EDITING) to TaskStatus.IN_PROGRESS
-            else -> initial to TaskStatus.PENDING
-        }
-    }
-
-    fun advanceTaskWorkflow(task: ClubTask) {
-        val stages = if (task.categoryEnum() == TaskCategory.POST) {
-            listOf(WorkflowStage.DESIGN_CONTENT, WorkflowStage.SENIOR_VERIFICATION, WorkflowStage.POSTED)
-        } else {
-            WorkflowStage.entries
-        }
-        val currentIdx = stages.indexOf(task.workflowStageEnum())
-        val nextStage = if (currentIdx in 0 until stages.lastIndex) stages[currentIdx + 1] else WorkflowStage.POSTED
-        val nextStatus = if (nextStage == WorkflowStage.POSTED) TaskStatus.COMPLETED else TaskStatus.IN_PROGRESS
-        viewModelScope.launch {
-            clubRepository.updateTaskWorkflowStage(task.id, nextStage.name, nextStatus)
-        }
-    }
-
-    fun updateTaskStatus(taskId: String, status: TaskStatus) {
-        viewModelScope.launch {
-            clubRepository.updateTaskStatus(taskId, status)
-        }
+        viewModelScope.launch { submitMyWorkUseCase(task, uid) }
     }
 
     fun markEventDone(eventId: String) {
-        viewModelScope.launch {
-            clubRepository.markEventDone(eventId)
-        }
+        viewModelScope.launch { markMeetingDoneUseCase(eventId) }
+    }
+
+    fun loadMoreTasks() {
+        clubGateway.loadMoreTasks()
+    }
+
+    fun loadMoreEvents() {
+        clubGateway.loadMoreEvents()
     }
 
     fun deleteUser(uid: String) {
+        viewModelScope.launch { clubGateway.deleteUser(uid) }
+    }
+
+    fun updateMemberDetails(
+        uid: String,
+        name: String,
+        domain: ClubDomain,
+        hierarchyLevel: HierarchyLevel,
+        position: LeadPosition? = null
+    ) {
+        val posName = if (hierarchyLevel == HierarchyLevel.TEAM_DOMAIN_LEAD) position?.name.orEmpty() else ""
         viewModelScope.launch {
-            clubRepository.deleteUser(uid)
+            clubGateway.updateMemberDetails(uid, name.trim(), domain.name, hierarchyLevel.name, posName)
+            val current = _authState.value.currentUser
+            if (current != null && current.uid == uid) {
+                _authState.value = _authState.value.copy(
+                    currentUser = current.copy(
+                        name = name.trim(),
+                        domain = domain.name,
+                        hierarchyLevel = hierarchyLevel.name,
+                        position = posName
+                    )
+                )
+            }
         }
     }
 
     fun deleteEvent(eventId: String) {
-        viewModelScope.launch {
-            clubRepository.deleteEvent(eventId)
-        }
+        viewModelScope.launch { clubGateway.deleteEvent(eventId) }
     }
 
     fun deleteTask(taskId: String) {
+        viewModelScope.launch { clubGateway.deleteTask(taskId) }
+    }
+
+    val latestAppVersion: StateFlow<String> = clubGateway.observeLatestAppVersion()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "1.0.0")
+
+    fun updateLatestAppVersion(version: String) {
+        if (version.isBlank()) return
+        viewModelScope.launch { clubGateway.updateLatestAppVersion(version) }
+    }
+
+    fun deletePoll(pollId: String) {
+        viewModelScope.launch { clubGateway.deletePoll(pollId) }
+    }
+
+    fun deleteLeave(leaveId: String) {
+        viewModelScope.launch { clubGateway.deleteLeave(leaveId) }
+    }
+
+    fun deleteIdea(ideaId: String) {
+        viewModelScope.launch { clubGateway.deleteIdea(ideaId) }
+    }
+
+    fun updateLeaveStatus(leaveId: String, status: String) {
+        val reviewer = _authState.value.currentUser?.name ?: return
         viewModelScope.launch {
-            clubRepository.deleteTask(taskId)
+            clubGateway.updateLeaveStatus(leaveId, status, reviewer)
         }
     }
 
     fun submitLeave(fromDate: String, toDate: String, reason: String) {
         val user = _authState.value.currentUser ?: return
         viewModelScope.launch {
-            clubRepository.submitLeave(
+            clubGateway.submitLeave(
                 LeaveApplication(
                     uid = user.uid,
                     userName = user.name,
@@ -372,20 +396,120 @@ class ClubViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateTaskDetails(
+        taskId: String,
+        title: String,
+        organisingBody: String,
+        eventVenue: String,
+        eventDate: String,
+        eventTime: String
+    ) {
+        viewModelScope.launch {
+            clubGateway.updateTaskDetails(taskId, title, organisingBody, eventVenue, eventDate, eventTime)
+        }
+    }
+
+    fun createPoll(question: String, options: List<String>, expiresAtMillis: Long? = null) {
+        val user = _authState.value.currentUser ?: return
+        val cleanOptions = options.map { it.trim() }.filter { it.isNotBlank() }
+        if (question.isBlank() || cleanOptions.size < 2) return
+        viewModelScope.launch {
+            clubGateway.createPoll(
+                ClubPoll(
+                    question = question.trim(),
+                    options = cleanOptions,
+                    createdByUid = user.uid,
+                    createdByName = user.name,
+                    expiresAtMillis = expiresAtMillis
+                )
+            )
+        }
+    }
+
+    fun terminatePoll(pollId: String) {
+        viewModelScope.launch {
+            clubGateway.terminatePoll(pollId)
+        }
+    }
+
+    fun markIdeaDone(ideaId: String) {
+        viewModelScope.launch {
+            clubGateway.markIdeaDone(ideaId)
+        }
+    }
+
+    fun voteIdeaComment(ideaId: String, comment: com.hitianinside.app.domain.model.IdeaComment, voteValue: Int) {
+        val uid = _authState.value.currentUser?.uid ?: return
+        val updatedVotes = comment.votes.toMutableMap().apply {
+            if (get(uid) == voteValue) remove(uid) else put(uid, voteValue)
+        }
+        viewModelScope.launch {
+            clubGateway.voteIdeaComment(ideaId, comment.id, updatedVotes)
+        }
+    }
+
+    fun votePoll(poll: ClubPoll, optionIndex: Int) {
+        val uid = _authState.value.currentUser?.uid ?: return
+        val updatedVotes = poll.votes.toMutableMap().apply {
+            if (get(uid) == optionIndex) {
+                remove(uid)
+            } else {
+                put(uid, optionIndex)
+            }
+        }
+        viewModelScope.launch {
+            clubGateway.votePoll(poll.id, updatedVotes)
+        }
+    }
+
+    fun createIdea(title: String, description: String) {
+        val user = _authState.value.currentUser ?: return
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            clubGateway.createIdea(
+                ClubIdea(
+                    title = title.trim(),
+                    description = description.trim(),
+                    createdByUid = user.uid,
+                    createdByName = user.name
+                )
+            )
+        }
+    }
+
+    fun observeIdeaComments(ideaId: String): Flow<List<IdeaComment>> =
+        clubGateway.observeIdeaComments(ideaId)
+
+    fun addIdeaComment(ideaId: String, text: String) {
+        val user = _authState.value.currentUser ?: return
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            clubGateway.addIdeaComment(
+                IdeaComment(
+                    ideaId = ideaId,
+                    authorUid = user.uid,
+                    authorName = user.name,
+                    text = text.trim()
+                )
+            )
+        }
+    }
+
     fun uploadProfilePhoto(imageBytes: ByteArray, fileName: String, onDone: (Boolean) -> Unit) {
         val user = _authState.value.currentUser ?: return
         viewModelScope.launch {
-            ImageKitUploader.uploadImage(imageBytes, fileName)
+            mediaStorage.uploadImage(imageBytes, fileName)
                 .onSuccess { url ->
-                    clubRepository.updateProfilePhoto(user.uid, url)
-                    _authState.value = _authState.value.copy(
-                        currentUser = user.copy(photoUrl = url)
-                    )
+                    clubGateway.updateProfilePhoto(user.uid, url)
+                    _authState.value = _authState.value.copy(currentUser = user.copy(photoUrl = url))
                     onDone(true)
                 }
-                .onFailure {
-                    onDone(false)
-                }
+                .onFailure { onDone(false) }
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        clubGateway.stopSync()
     }
 }

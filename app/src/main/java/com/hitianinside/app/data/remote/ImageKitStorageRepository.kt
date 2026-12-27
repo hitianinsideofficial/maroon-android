@@ -1,6 +1,7 @@
-package com.hitianinside.app.data.repository
+package com.hitianinside.app.data.remote
 
 import android.util.Base64
+import com.hitianinside.app.domain.repository.MediaStorageGateway
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -8,11 +9,13 @@ import java.io.DataOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-object ImageKitUploader {
-    private const val UPLOAD_URL = "https://upload.imagekit.io/api/v1/files/upload"
-    private const val PRIVATE_KEY = "private_uDNQIvcD+u124PWqXvXI3BeFOMY="
+class ImageKitStorageRepository : MediaStorageGateway {
+    companion object {
+        private const val UPLOAD_URL = "https://upload.imagekit.io/api/v1/files/upload"
+        private const val PRIVATE_KEY = "private_uDNQIvcD+u124PWqXvXI3BeFOMY="
+    }
 
-    suspend fun uploadImage(imageBytes: ByteArray, fileName: String): Result<String> =
+    override suspend fun uploadImage(imageBytes: ByteArray, fileName: String): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val boundary = "----MaroonBoundary${System.currentTimeMillis()}"
@@ -23,6 +26,7 @@ object ImageKitUploader {
                     useCaches = false
                     val auth = Base64.encodeToString("$PRIVATE_KEY:".toByteArray(), Base64.NO_WRAP)
                     setRequestProperty("Authorization", "Basic $auth")
+                    setRequestProperty("Accept-Encoding", "gzip, deflate")
                     setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
                 }
 

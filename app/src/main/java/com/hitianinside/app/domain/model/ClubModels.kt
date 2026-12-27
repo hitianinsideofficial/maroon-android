@@ -1,6 +1,6 @@
-package com.hitianinside.app.data.model
+package com.hitianinside.app.domain.model
 
-import com.google.firebase.Timestamp
+import androidx.compose.runtime.Immutable
 
 enum class HierarchyLevel(val displayName: String) {
     MEMBER("Member"),
@@ -15,6 +15,18 @@ enum class ClubDomain(val displayName: String, val shortCode: String) {
     PUBLIC_RELATIONS("Public Relation Manager", "PR"),
     CONTENT_WRITING("Content Writer", "CW"),
     WEB_APP_DEV("Web/App Developer", "DEV")
+}
+
+enum class LeadPosition(val displayName: String) {
+    TEAM_HEAD("Team Head"),
+    TREASURER("Treasurer"),
+    MEDIA_HEAD("Media Head"),
+    CONTENT_HEAD("Content Head"),
+    EDITOR_IN_CHIEF("Editor in Chief"),
+    PHOTOGRAPHY_HEAD("Photography Head"),
+    GRAPHICS_HEAD("Graphics Head"),
+    VIDEO_EDITING_HEAD("Video Editing Head"),
+    TECH_EVENT_HEAD("Tech and Event Head")
 }
 
 enum class TaskCategory(val displayName: String) {
@@ -38,12 +50,19 @@ enum class TaskStatus(val displayName: String) {
     COMPLETED("Completed")
 }
 
+enum class MeetingType(val displayName: String) {
+    ONLINE("Online"),
+    OFFLINE("Offline")
+}
+
+@Immutable
 data class ClubUser(
     val uid: String = "",
     val name: String = "",
     val email: String = "",
     val domain: String = ClubDomain.PHOTOGRAPHY.name,
     val hierarchyLevel: String = HierarchyLevel.MEMBER.name,
+    val position: String = "",
     val photoUrl: String = ""
 ) {
     fun domainEnum(): ClubDomain =
@@ -52,16 +71,22 @@ data class ClubUser(
     fun hierarchyEnum(): HierarchyLevel =
         HierarchyLevel.entries.find { it.name == hierarchyLevel } ?: HierarchyLevel.MEMBER
 
+    fun positionEnum(): LeadPosition =
+        LeadPosition.entries.find { it.name == position } ?: LeadPosition.TEAM_HEAD
+
+    fun roleDetailLabel(): String =
+        if (hierarchyEnum() == HierarchyLevel.TEAM_DOMAIN_LEAD && position.isNotBlank()) {
+            positionEnum().displayName
+        } else {
+            domainEnum().displayName
+        }
+
     fun isSuperAdmin(): Boolean =
         email.equals("jcsyan7@gmail.com", ignoreCase = true) ||
             domainEnum() == ClubDomain.WEB_APP_DEV
 }
 
-enum class MeetingType(val displayName: String) {
-    ONLINE("Online"),
-    OFFLINE("Offline")
-}
-
+@Immutable
 data class ClubEvent(
     val id: String = "",
     val title: String = "",
@@ -75,7 +100,7 @@ data class ClubEvent(
     val createdByName: String = "",
     val assignedSeniorUids: List<String> = emptyList(),
     val isCompleted: Boolean = false,
-    val createdAt: Timestamp = Timestamp.now()
+    val createdAtMillis: Long = System.currentTimeMillis()
 ) {
     fun meetingTypeEnum(): MeetingType =
         MeetingType.entries.find { it.name == meetingType } ?: MeetingType.ONLINE
@@ -85,18 +110,7 @@ data class ClubEvent(
         else ClubDomain.entries.find { it.name == domain }?.displayName ?: "General"
 }
 
-data class LeaveApplication(
-    val id: String = "",
-    val uid: String = "",
-    val userName: String = "",
-    val domain: String = ClubDomain.PHOTOGRAPHY.name,
-    val fromDate: String = "",
-    val toDate: String = "",
-    val reason: String = "",
-    val status: String = "Pending",
-    val createdAt: Timestamp = Timestamp.now()
-)
-
+@Immutable
 data class ClubTask(
     val id: String = "",
     val category: String = TaskCategory.EVENT.name,
@@ -112,7 +126,7 @@ data class ClubTask(
     val createdByUid: String = "",
     val createdByName: String = "",
     val status: String = TaskStatus.PENDING.name,
-    val createdAt: Timestamp = Timestamp.now()
+    val createdAtMillis: Long = System.currentTimeMillis()
 ) {
     fun categoryEnum(): TaskCategory =
         TaskCategory.entries.find { it.name == category } ?: TaskCategory.EVENT
@@ -122,4 +136,64 @@ data class ClubTask(
 
     fun statusEnum(): TaskStatus =
         TaskStatus.entries.find { it.name == status } ?: TaskStatus.PENDING
+}
+
+@Immutable
+data class LeaveApplication(
+    val id: String = "",
+    val uid: String = "",
+    val userName: String = "",
+    val domain: String = ClubDomain.PHOTOGRAPHY.name,
+    val fromDate: String = "",
+    val toDate: String = "",
+    val reason: String = "",
+    val status: String = "Pending",
+    val reviewedByName: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+@Immutable
+data class ClubPoll(
+    val id: String = "",
+    val question: String = "",
+    val options: List<String> = emptyList(),
+    val votes: Map<String, Int> = emptyMap(),
+    val createdByUid: String = "",
+    val createdByName: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val expiresAtMillis: Long? = null,
+    val isTerminated: Boolean = false,
+    val isDone: Boolean = false
+) {
+    fun isClosed(nowMillis: Long = System.currentTimeMillis()): Boolean =
+        isTerminated || (expiresAtMillis != null && nowMillis > expiresAtMillis)
+}
+
+@Immutable
+data class ClubIdea(
+    val id: String = "",
+    val title: String = "",
+    val description: String = "",
+    val createdByUid: String = "",
+    val createdByName: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val expiresAtMillis: Long? = null,
+    val isTerminated: Boolean = false,
+    val isDone: Boolean = false
+) {
+    fun isClosed(nowMillis: Long = System.currentTimeMillis()): Boolean =
+        isTerminated || (expiresAtMillis != null && nowMillis > expiresAtMillis)
+}
+
+@Immutable
+data class IdeaComment(
+    val id: String = "",
+    val ideaId: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val text: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val votes: Map<String, Int> = emptyMap()
+) {
+    fun score(): Int = votes.values.sum()
 }
