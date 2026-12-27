@@ -11,7 +11,7 @@ function initFirebase() {
 }
 
 async function getTokensForUids(db, uids) {
-  const uniqueUids = [...new Set(uids.filter(Boolean))];
+  const uniqueUids = [...new Set(uids.filter((u) => typeof u === 'string' && u.trim() && !u.includes('/')))];
   if (uniqueUids.length === 0) return [];
   const refs = uniqueUids.map((uid) => db.collection('users').doc(uid));
   const docs = await db.getAll(...refs);
