@@ -1,57 +1,74 @@
-# Maroon — HITian Inside Management App
+# Maroon — HITian Inside Internal Management App
 
-**Maroon** is the official internal operations Android application for **HITian Inside** (`hitianinside.in`), built with **Kotlin**, **Jetpack Compose**, and **Firebase**.
-
-> *"Somewhere between Better and the Best!"*
+Hey there, future developer! 👋  
+Welcome to **Maroon**, the internal Android management app for **HITian Inside** (`hitianinside.in`).  
+This is a **private, internal organisation app** (not an open-source project) built to help our club members, domain seniors, and leads manage tasks, meetings, leaves, polls, and ideas in one place.
 
 ---
 
-## Key Features
-
-### Authentication & Onboarding
-- **Email/Password & Google Sign-In:** Integrated with Firebase Authentication and Android Credential Manager (`google-services.json`).
-- **Complete Club Profile:** New Google Sign-In members set their display name, hierarchy role (`Member`, `Domain Senior`, `Team & Domain Lead`), and domain or lead position, with automatic Gmail profile photo sync.
-- **Draggable Auth Sheet:** Smooth, 1:1 finger-tracked bottom sheet with snap lock points and custom Maroon-themed dropdowns.
-
-### Tasks & Workflows
-- **Task Types:** Create **Event Coverage**, **Social Media Post**, or **Others** tasks with custom Maroon date & time pickers (past dates disabled).
-- **Multi-Member Domain Assignment:** Assign multiple members from the same or different domains (`PH`, `VE`, `GD`, `PR`, `CW`, `Dev`) via slot-based avatars.
-- **Member-Based Submissions & Stepper:** Assigned members mark their work as submitted; the vertical workflow stepper (`Task Created` → `In Progress / Submissions` → `Review & Posted`) advances automatically.
-- **Edit Task Details:** Update title, organising body, venue, date, and time directly from the Task Detail top bar.
-
-### Polls & Ideas
-- **Polls:** Active & Past poll tabs, optional expiry presets (`No Expiry`, `24h`, `3d`, `7d`), creator `End Poll` termination, custom animated Maroon/Gold checkbox, uncheck/switch vote support, and tap-to-view voter breakdown.
-- **Ideas & Discussions:** Create idea topics with a `+` FAB, mark topics as done (auto-removing from Dashboard), and upvote/downvote submitted ideas to rank them live.
-
-### Leave Applications
-- **Apply & Track:** Submit leave requests with custom status badges (`Approved`, `Rejected`, `Pending`) and reviewer attribution (`Approved by <Name>`).
-- **Approvals & Records:** Leads, Domain Seniors, and Developers/Admins see **Pending Leave Approvals** and **Active Leaves** on the Dashboard, plus **All Leaves Applied** in the Leave Application page.
-
-### Account, Team & Admin Console
-- **Team Directory:** Role-based avatar outlines (Gold for Team & Domain Leads, Maroon for Domain Seniors) and Lead Position display.
-- **Account & Profile:** Edit profile details (name, role, domain/position), upload & crop profile photos (ImageKit), set/change account password, and sign out from the top bar.
-- **Admin Console:** Manage Members, Meetings, Tasks, Polls, Leave Applications, Ideas, and **Version Control** (`app_config/version`) with an in-app **Update Now** prompt for WhatsApp APK distribution.
+## What This App Does
+- **Auth & Onboarding:** Google Sign-In & Email/Password login, plus profile completion (name, domain, role, profile photo).
+- **Tasks & Workflow:** Create tasks, assign multiple members across domains, track submissions, and review progress via the Workflow Checklist.
+- **Meetings & Calendar:** Schedule club/domain meetings and view upcoming events.
+- **Leaves:** Members apply for leave; Leads & Domain Seniors approve/reject them. Members on active leave are blocked from new task assignments.
+- **Polls & Ideas:** Vote on active polls (with expiry/termination) and submit/upvote/downvote ideas in topic discussions.
+- **Admin Console:** Manage users, roles, polls, leaves, ideas, and app version updates.
 
 ---
 
 ## Tech Stack
-- **UI:** Jetpack Compose, Material 3, Coil (`AsyncImage`)
-- **Architecture:** Layered (`ui` → `domain` → `data`), `ClubViewModel` with `StateFlow`
-- **Backend:** Firebase Authentication, Cloud Firestore (`firestore.rules`), ImageKit
-- **Build & Test:** Gradle Kotlin DSL, JUnit (`.\gradlew.bat testDebugUnitTest`)
+- **Language & UI:** Kotlin + Jetpack Compose (Material 3)
+- **DI:** Koin (`app/src/main/java/com/hitianinside/app/di/AppModule.kt`)
+- **Backend / Database:** Firebase Auth + Cloud Firestore + Cloud Messaging (FCM)
+- **Media Storage:** ImageKit (for profile photos)
+- **Push Notification Server:** Node.js (`notifications-server/`) hosted on **Vercel** + **cron-job.org** for deadline checks
 
 ---
 
-## Setup & Build
-1. Place your `google-services.json` in `app/`.
-2. Publish `firestore.rules` in **Firebase Console → Firestore Database → Rules**.
-3. Run unit tests:
-   ```powershell
-   .\gradlew.bat testDebugUnitTest
+## Local Setup (Important!)
+Before building the app in Android Studio, make sure you have:
+
+1. **`app/google-services.json`**  
+   Download from Firebase Console (`hitian-inside-management-app`) and place it in `app/`.
+2. **`local.properties`** (never commit this file)  
+   Add your notification secret so `BuildConfig.NOTIFY_SECRET` compiles:
+   ```properties
+   NOTIFY_SECRET=your_vercel_notify_secret
    ```
-4. Build APK:
-   ```powershell
-   .\gradlew.bat assembleDebug
-   # or
-   .\gradlew.bat assembleRelease
-   ```
+3. **Release Keystore (`.jks`)**  
+   Keep the release `.jks` keystore and its passwords safe offline. Never commit `.jks` files or service account JSON keys to GitHub.
+
+To verify everything compiles from the terminal:
+```powershell
+.\gradlew.bat testDebugUnitTest
+```
+
+---
+
+## Where Key Things Live
+- `app/src/main/java/com/hitianinside/app/MaroonApp.kt` — App entry point, Koin & Coil setup.
+- `app/src/main/java/com/hitianinside/app/data/remote/FirestoreClubRepository.kt` — All Firestore reads/writes and notification triggers.
+- `app/src/main/java/com/hitianinside/app/ui/screens/DashboardScreen.kt` — Main dashboard, tasks, workflow checklist, leaves, and profile.
+- `app/src/main/java/com/hitianinside/app/ui/screens/PollsAndIdeasPages.kt` — Polls, ideas, and animated poll checkboxes.
+- `app/src/main/java/com/hitianinside/app/notifications/PushNotificationClient.kt` — Sends push requests to the Vercel server.
+- `notifications-server/` — Vercel serverless functions (`/api/notify` and `/api/check-deadlines`).
+
+---
+
+## Push Notifications Setup
+- **Vercel (`notifications-server/`):**
+  - Root Directory: `notifications-server`
+  - Env Vars: `FIREBASE_SERVICE_ACCOUNT` (Firebase Admin SDK JSON) and `NOTIFY_SECRET` (must match `local.properties`).
+- **Deadline Cron (`cron-job.org`):**
+  - Pings `GET https://maroon-android-notifications-server.vercel.app/api/check-deadlines` every 15 minutes to notify members with unsubmitted tasks whose deadline has passed.
+
+---
+
+## Releasing Updates
+Since we distribute signed APKs directly to club members (e.g., via WhatsApp):
+1. Build a signed release APK in Android Studio (`Build -> Generate Signed Bundle / APK`).
+2. Update the latest version in Firestore (`app_config/version`) from the Admin Console so older APKs prompt members to update.
+
+---
+
+Take care of the codebase, keep secrets out of Git, and reach out to the previous dev/lead if you ever need Firebase or Vercel access. Good luck! 🚀

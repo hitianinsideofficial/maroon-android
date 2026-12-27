@@ -3626,7 +3626,7 @@ private fun TaskDetailPage(
             }
 
             // Workflow Progress above Submit button
-            WorkflowProgressStepperCard(task = task)
+            WorkflowProgressStepperCard(task = task, allUsers = users)
 
             if (isCurrentUserAssigned) {
                 if (hasCurrentUserSubmitted) {
@@ -3962,8 +3962,9 @@ private fun TaskDetailPage(
 
 private enum class StepState { COMPLETED, ACTIVE, UPCOMING }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WorkflowProgressStepperCard(task: ClubTask) {
+private fun WorkflowProgressStepperCard(task: ClubTask, allUsers: List<ClubUser> = emptyList()) {
     val totalAssigned = task.domainAssignees.size
     val submittedCount = task.submittedMembers.keys.count { it in task.domainAssignees.keys }
     val allSubmitted = totalAssigned > 0 && submittedCount >= totalAssigned
@@ -3993,6 +3994,8 @@ private fun WorkflowProgressStepperCard(task: ClubTask) {
         )
     )
 
+    var showWorkflowChecklistModal by remember { mutableStateOf(false) }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -4003,12 +4006,30 @@ private fun WorkflowProgressStepperCard(task: ClubTask) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "WORKFLOW PROGRESS",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF5C4A4D)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "WORKFLOW PROGRESS",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF5C4A4D)
+                )
+                TextButton(
+                    onClick = { showWorkflowChecklistModal = true },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.height(28.dp)
+                ) {
+                    Text(
+                        text = "Open",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF801313)
+                    )
+                }
+            }
             Column {
                 steps.forEachIndexed { index, (title, subtitle, state) ->
                     val isLast = index == steps.lastIndex
@@ -4111,6 +4132,361 @@ private fun WorkflowProgressStepperCard(task: ClubTask) {
                                 color = Color(0xFF5C4A4D)
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showWorkflowChecklistModal) {
+        val usersByUid = remember(allUsers) { allUsers.associateBy { it.uid } }
+        val assignedMembers = remember(task.domainAssignees, usersByUid) {
+            task.domainAssignees.entries
+                .filter { it.key.isNotBlank() }
+                .map { (uid, domainValue) ->
+                    val user = usersByUid[uid]
+                    val displayName = user?.name?.takeIf { it.isNotBlank() } ?: "Club Member"
+                    val domain = domainValue.takeIf { it.isNotBlank() } ?: user?.domain.orEmpty().ifBlank { "Member" }
+                    val photoUrl = user?.photoUrl.orEmpty()
+                    val initials = displayName
+                        .split(" ")
+                        .filter { it.isNotBlank() }
+                        .take(2)
+                        .joinToString("") { it.first().uppercaseChar().toString() }
+                        .ifEmpty { "CM" }
+                    listOf(uid, displayName, domain, photoUrl, initials)
+                }
+        }
+        var memberStates by remember(task.id, task.domainAssignees, task.submittedMembers) {
+            mutableStateOf(
+                assignedMembers.associate { item ->
+                    val uid = item[0]
+                    val isSubmitted = task.submittedMembers.containsKey(uid)
+                    uid to listOf(
+                        true, // Assigned
+                        isSubmitted, // Submitted
+                        isSubmitted && task.workflowStageEnum() != WorkflowStage.COVERAGE, // Sent for Verification
+                        task.statusEnum() == TaskStatus.COMPLETED // Verification Done
+                    )
+                }
+            )
+        }
+        var postDone by remember(task.id, task.status) {
+            mutableStateOf(task.statusEnum() == TaskStatus.COMPLETED)
+        }
+        val stageLabels = listOf("Assigned", "Submitted", "Sent for Verification", "Verification Done")
+        val totalChecks = assignedMembers.size * 4 + 1
+        val completedChecks = memberStates.values.sumOf { list -> list.count { it } } + if (postDone) 1 else 0
+        val scrollState = rememberScrollState()
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+        ModalBottomSheet(
+            onDismissRequest = { showWorkflowChecklistModal = false },
+            sheetState = sheetState,
+            containerColor = Color(0xFFFFF8F1),
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            dragHandle = {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 12.dp, bottom = 4.dp)
+                        .width(40.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFD8C4BF))
+                )
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+            ) {
+                // Sticky Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Workflow Checklist",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF800000)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFE5A823).copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, Color(0xFFE5A823))
+                        ) {
+                            Text(
+                                text = "$completedChecks/$totalChecks done",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF2B1A1A),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { showWorkflowChecklistModal = false },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = Color(0xFF2B1A1A),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                if (scrollState.value > 0) {
+                    HorizontalDivider(color = Color(0xFFE5D4CF), thickness = 1.dp)
+                }
+
+                // Scrollable Content
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (assignedMembers.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(0xFFF6E1DC).copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, Color(0xFFE5C9C2)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "No members assigned to this task yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF5C4A4D),
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    } else {
+                        assignedMembers.forEach { item ->
+                            val uid = item[0]
+                            val displayName = item[1]
+                            val domain = item[2]
+                            val photoUrl = item[3]
+                            val initials = item[4]
+                            val checks = memberStates[uid] ?: listOf(true, false, false, false)
+                            val memberDone = checks.count { it }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color(0xFFF6E1DC).copy(alpha = 0.5f),
+                                border = BorderStroke(1.dp, Color(0xFFE5C9C2)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    // Member Header Row
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            if (photoUrl.isNotBlank()) {
+                                                coil.compose.AsyncImage(
+                                                    model = photoUrl,
+                                                    contentDescription = displayName,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .clip(CircleShape)
+                                                )
+                                            } else {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = Color(0xFF800000),
+                                                    modifier = Modifier.size(36.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Text(
+                                                            text = initials,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFFFFF8F1)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Column {
+                                                Text(
+                                                    text = displayName,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF2B1A1A)
+                                                )
+                                                Text(
+                                                    text = domain,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color(0xFF5C4A4D)
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (memberDone == 4) Color(0xFFE5A823).copy(alpha = 0.28f) else Color(0xFFFFF8F1),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (memberDone == 4) Color(0xFFE5A823) else Color(0xFFE0C5BF)
+                                            )
+                                        ) {
+                                            Text(
+                                                text = "$memberDone/4",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF2B1A1A),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+
+                                    // 4 Stage Checkboxes
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        stageLabels.forEachIndexed { idx, label ->
+                                            val isChecked = checks[idx]
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (isChecked) Color(0xFF800000).copy(alpha = 0.08f) else Color(0xFFFFF8F1).copy(alpha = 0.7f),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable {
+                                                        val updated = checks.toMutableList()
+                                                        updated[idx] = !updated[idx]
+                                                        memberStates = memberStates + (uid to updated)
+                                                    }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    AnimatedPollCheckbox(
+                                                        checked = isChecked,
+                                                        modifier = Modifier.size(24.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(12.dp))
+                                                    Text(
+                                                        text = label,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = if (isChecked) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = Color(0xFF2B1A1A)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Overall Level Card
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFFF6E1DC),
+                        border = BorderStroke(1.5.dp, Color(0xFFE5A823)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Overall Level",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF800000)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (postDone) Color(0xFF800000).copy(alpha = 0.08f) else Color(0xFFFFF8F1).copy(alpha = 0.75f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { postDone = !postDone }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AnimatedPollCheckbox(
+                                        checked = postDone,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = "Post Done",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF2B1A1A)
+                                        )
+                                        Text(
+                                            text = "Unlocks after member verification is complete.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF5C4A4D)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Pinned Bottom Action Bar
+                HorizontalDivider(color = Color(0xFFE5D4CF), thickness = 1.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { showWorkflowChecklistModal = false }) {
+                        Text(
+                            text = "Cancel",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFF5C4A4D)
+                        )
+                    }
+                    Button(
+                        onClick = { showWorkflowChecklistModal = false },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF800000),
+                            contentColor = Color(0xFFFFF8F1)
+                        )
+                    ) {
+                        Text(
+                            text = "Done",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
                     }
                 }
             }
