@@ -1,0 +1,395 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for the HitianInside (Maroon) club management app:
+//
+// Collection: users/{uid}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - uid: string (required, immutable, must equal document uid)
+//   - name: string (required, 1..100 chars)
+//   - email: string (required, valid email, <= 150 chars)
+//   - domain: string (required, enum: PHOTOGRAPHY, VIDEO_EDITING, GRAPHIC_DESIGN, PUBLIC_RELATIONS, CONTENT_WRITING, WEB_APP_DEV)
+//   - hierarchyLevel: string (required, enum: MEMBER, DOMAIN_SENIOR, TEAM_DOMAIN_LEAD)
+//   - position: string (optional, <= 100 chars)
+//   - photoUrl: string (optional, <= 500 chars)
+//
+// Collection: tasks/{taskId}
+// Document ID: auto-generated or custom task ID
+// Fields:
+//   - category: string (required, enum: EVENT, POST, INSIDE_EVENT)
+//   - title: string (required, 1..200 chars)
+//   - eventDate: string (optional, <= 50 chars)
+//   - eventTime: string (optional, <= 50 chars)
+//   - organisingBody: string (optional, <= 150 chars)
+//   - venue: string (optional, <= 200 chars)
+//   - deadline: string (optional, <= 100 chars)
+//   - workflowStage: string (required, enum: COVERAGE, SORTING_EDITING, DESIGN_CONTENT, SENIOR_VERIFICATION, POSTED)
+//   - domainAssignees: map (optional, <= 20 entries)
+//   - submittedMembers: map (optional, <= 100 entries)
+//   - memberSubmissions: map (optional, <= 100 entries)
+//   - stageIndex: int (optional, 0..10)
+//   - isCompleted: bool (optional)
+//   - createdByUid: string (required, immutable)
+//   - createdByName: string (optional, <= 100 chars)
+//   - status: string (required, enum: PENDING, IN_PROGRESS, IN_REVIEW, COMPLETED)
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: events/{eventId} and meetings/{meetingId}
+// Document ID: auto-generated or custom ID
+// Fields:
+//   - title: string (required, 1..200 chars)
+//   - description: string (optional, <= 2000 chars)
+//   - meetingType: string (required, enum: ONLINE, OFFLINE)
+//   - locationOrLink: string (optional, <= 500 chars)
+//   - eventDate: string (optional, <= 50 chars)
+//   - eventTime: string (optional, <= 50 chars)
+//   - domain: string (optional, <= 50 chars)
+//   - createdByUid: string (required, immutable)
+//   - createdByName: string (optional, <= 100 chars)
+//   - assignedSeniorUids: list (optional, <= 50 items)
+//   - isCompleted: bool (optional)
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: polls/{pollId}
+// Document ID: auto-generated or custom ID
+// Fields:
+//   - question: string (required, 1..300 chars)
+//   - options: list (required, 2..20 items)
+//   - votes: map (optional, <= 500 entries)
+//   - createdByUid: string (required, immutable)
+//   - createdByName: string (optional, <= 100 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - expiresAt: timestamp (optional)
+//   - isTerminated: bool (optional)
+//   - isDone: bool (optional)
+//
+// Collection: ideas/{ideaId}
+// Document ID: auto-generated or custom ID
+// Fields:
+//   - title: string (required, 1..200 chars)
+//   - description: string (optional, <= 2000 chars)
+//   - createdByUid: string (required, immutable)
+//   - createdByName: string (optional, <= 100 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - expiresAt: timestamp (optional)
+//   - isTerminated: bool (optional)
+//   - isDone: bool (optional)
+//
+// Subcollection: ideas/{ideaId}/comments/{commentId}
+// Document ID: auto-generated or custom ID
+// Fields:
+//   - authorUid: string (required, immutable)
+//   - authorName: string (optional, <= 100 chars)
+//   - text: string (required, 1..1000 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - votes: map (optional, <= 500 entries)
+//
+// Collection: leaves/{leaveId}
+// Document ID: auto-generated or custom ID
+// Fields:
+//   - uid: string (required, immutable)
+//   - userName: string (required, 1..100 chars)
+//   - domain: string (required, <= 50 chars)
+//   - fromDate: string (required, 1..50 chars)
+//   - toDate: string (required, 1..50 chars)
+//   - reason: string (required, 1..1000 chars)
+//   - status: string (required, enum: Pending, Approved, Rejected)
+//   - createdAt: timestamp (required, immutable)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasUserDoc() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdminOrDev() {
+      return isAuthenticated() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'admin' ||
+        (request.auth.token.email == 'jcsyan7@gmail.com' && request.auth.token.email_verified == true) ||
+        (hasUserDoc() && getUserData().domain == 'WEB_APP_DEV')
+      );
+    }
+
+    function isLeadOrAbove() {
+      return isAdminOrDev() || (
+        hasUserDoc() && getUserData().hierarchyLevel == 'TEAM_DOMAIN_LEAD'
+      );
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 150 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidList(list, maxSize) {
+      return list is list && list.size() <= maxSize;
+    }
+
+    function isValidOptionalMap(field, maxSize) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is map && request.resource.data[field].size() <= maxSize);
+    }
+
+    function isValidOptionalBool(field) {
+      return !(field in request.resource.data) || request.resource.data[field] is bool;
+    }
+
+    function isValidTimestamp(field) {
+      return request.resource.data[field] is timestamp;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(uid) {
+      return hasRequiredFields(['uid', 'name', 'email', 'domain', 'hierarchyLevel']) &&
+        request.resource.data.uid == uid &&
+        validStringLength('name', 1, 100) &&
+        isValidEmail(request.resource.data.email) &&
+        request.resource.data.domain in [
+          'PHOTOGRAPHY', 'VIDEO_EDITING', 'GRAPHIC_DESIGN',
+          'PUBLIC_RELATIONS', 'CONTENT_WRITING', 'WEB_APP_DEV'
+        ] &&
+        request.resource.data.hierarchyLevel in [
+          'MEMBER', 'DOMAIN_SENIOR', 'TEAM_DOMAIN_LEAD'
+        ] &&
+        isValidOptionalString('position', 0, 100) &&
+        isValidOptionalString('photoUrl', 0, 500);
+    }
+
+    function isValidTask() {
+      return hasRequiredFields(['category', 'title', 'workflowStage', 'createdByUid', 'status', 'createdAt']) &&
+        request.resource.data.category in ['EVENT', 'POST', 'INSIDE_EVENT'] &&
+        validStringLength('title', 1, 200) &&
+        isValidOptionalString('eventDate', 0, 50) &&
+        isValidOptionalString('eventTime', 0, 50) &&
+        isValidOptionalString('organisingBody', 0, 150) &&
+        isValidOptionalString('venue', 0, 200) &&
+        isValidOptionalString('deadline', 0, 100) &&
+        request.resource.data.workflowStage in [
+          'COVERAGE', 'SORTING_EDITING', 'DESIGN_CONTENT', 'SENIOR_VERIFICATION', 'POSTED'
+        ] &&
+        isValidOptionalMap('domainAssignees', 20) &&
+        isValidOptionalMap('submittedMembers', 100) &&
+        isValidOptionalMap('memberSubmissions', 100) &&
+        (!( 'stageIndex' in request.resource.data ) || (request.resource.data.stageIndex is int && request.resource.data.stageIndex >= 0 && request.resource.data.stageIndex <= 10)) &&
+        isValidOptionalBool('isCompleted') &&
+        validStringLength('createdByUid', 1, 128) &&
+        isValidOptionalString('createdByName', 0, 100) &&
+        request.resource.data.status in ['PENDING', 'IN_PROGRESS', 'IN_REVIEW', 'COMPLETED'] &&
+        isValidTimestamp('createdAt');
+    }
+
+    function isValidEventOrMeeting() {
+      return hasRequiredFields(['title', 'meetingType', 'createdByUid', 'createdAt']) &&
+        validStringLength('title', 1, 200) &&
+        isValidOptionalString('description', 0, 2000) &&
+        request.resource.data.meetingType in ['ONLINE', 'OFFLINE'] &&
+        isValidOptionalString('locationOrLink', 0, 500) &&
+        isValidOptionalString('eventDate', 0, 50) &&
+        isValidOptionalString('eventTime', 0, 50) &&
+        isValidOptionalString('domain', 0, 50) &&
+        validStringLength('createdByUid', 1, 128) &&
+        isValidOptionalString('createdByName', 0, 100) &&
+        (!( 'assignedSeniorUids' in request.resource.data ) || isValidList(request.resource.data.assignedSeniorUids, 50)) &&
+        isValidOptionalBool('isCompleted') &&
+        isValidTimestamp('createdAt');
+    }
+
+    function isValidPoll() {
+      return hasRequiredFields(['question', 'options', 'createdByUid', 'createdAt']) &&
+        validStringLength('question', 1, 300) &&
+        request.resource.data.options is list &&
+        request.resource.data.options.size() >= 2 &&
+        request.resource.data.options.size() <= 20 &&
+        isValidOptionalMap('votes', 500) &&
+        validStringLength('createdByUid', 1, 128) &&
+        isValidOptionalString('createdByName', 0, 100) &&
+        isValidTimestamp('createdAt') &&
+        (!( 'expiresAt' in request.resource.data ) || request.resource.data.expiresAt is timestamp || request.resource.data.expiresAt == null) &&
+        isValidOptionalBool('isTerminated') &&
+        isValidOptionalBool('isDone');
+    }
+
+    function isValidIdea() {
+      return hasRequiredFields(['title', 'createdByUid', 'createdAt']) &&
+        validStringLength('title', 1, 200) &&
+        isValidOptionalString('description', 0, 2000) &&
+        validStringLength('createdByUid', 1, 128) &&
+        isValidOptionalString('createdByName', 0, 100) &&
+        isValidTimestamp('createdAt') &&
+        (!( 'expiresAt' in request.resource.data ) || request.resource.data.expiresAt is timestamp || request.resource.data.expiresAt == null) &&
+        isValidOptionalBool('isTerminated') &&
+        isValidOptionalBool('isDone');
+    }
+
+    function isValidIdeaComment() {
+      return hasRequiredFields(['authorUid', 'text', 'createdAt']) &&
+        validStringLength('authorUid', 1, 128) &&
+        isValidOptionalString('authorName', 0, 100) &&
+        validStringLength('text', 1, 1000) &&
+        isValidTimestamp('createdAt') &&
+        isValidOptionalMap('votes', 500);
+    }
+
+    function isValidLeave() {
+      return hasRequiredFields(['uid', 'userName', 'domain', 'fromDate', 'toDate', 'reason', 'status', 'createdAt']) &&
+        validStringLength('uid', 1, 128) &&
+        validStringLength('userName', 1, 100) &&
+        validStringLength('domain', 1, 50) &&
+        validStringLength('fromDate', 1, 50) &&
+        validStringLength('toDate', 1, 50) &&
+        validStringLength('reason', 1, 1000) &&
+        request.resource.data.status in ['Pending', 'Approved', 'Rejected'] &&
+        isValidTimestamp('createdAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(uid) && isValidUser(uid);
+      allow update: if (isOwner(uid) || isAdminOrDev()) &&
+        isValidUser(uid) &&
+        request.resource.data.uid == resource.data.uid;
+      allow delete: if isAdminOrDev();
+    }
+
+    match /tasks/{taskId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidTask();
+      allow update: if isAuthenticated() &&
+        isValidTask() &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdminOrDev();
+    }
+
+    match /events/{eventId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidEventOrMeeting();
+      allow update: if isAuthenticated() &&
+        isValidEventOrMeeting() &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdminOrDev();
+    }
+
+    match /meetings/{meetingId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidEventOrMeeting();
+      allow update: if isAuthenticated() &&
+        isValidEventOrMeeting() &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdminOrDev();
+    }
+
+    match /polls/{pollId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidPoll();
+      allow update: if isAuthenticated() &&
+        isValidPoll() &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdminOrDev();
+    }
+
+    match /ideas/{ideaId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidIdea();
+      allow update: if isAuthenticated() &&
+        isValidIdea() &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdminOrDev();
+
+      match /comments/{commentId} {
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated() &&
+          request.resource.data.authorUid == request.auth.uid &&
+          isValidIdeaComment();
+        allow update: if isAuthenticated() &&
+          isValidIdeaComment() &&
+          request.resource.data.authorUid == resource.data.authorUid &&
+          request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isAdminOrDev();
+      }
+    }
+
+    match /leaves/{leaveId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.status == 'Pending' &&
+        isValidLeave();
+      allow update: if isLeadOrAbove() &&
+        isValidLeave() &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isLeadOrAbove();
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

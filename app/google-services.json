@@ -12,7 +12,12 @@
           "package_name": "com.hitianinside.management"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "339198389932-0skl9hl3cbenlr69em1j9to5sacual2k.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyC2NTL4riEnC-tEVtUFV6LN_0yz3KrYcO8"
@@ -20,7 +25,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "339198389932-0skl9hl3cbenlr69em1j9to5sacual2k.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
