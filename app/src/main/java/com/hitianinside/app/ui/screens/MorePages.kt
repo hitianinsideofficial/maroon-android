@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.AdminPanelSettings
@@ -51,12 +52,18 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -69,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,18 +103,24 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.hitianinside.app.R
-import com.hitianinside.app.data.model.ClubDomain
-import com.hitianinside.app.data.model.ClubEvent
-import com.hitianinside.app.data.model.ClubTask
-import com.hitianinside.app.data.model.ClubUser
-import com.hitianinside.app.data.model.WorkflowStage
+import com.hitianinside.app.domain.model.ClubDomain
+import com.hitianinside.app.domain.model.ClubEvent
+import com.hitianinside.app.domain.model.ClubTask
+import com.hitianinside.app.domain.model.ClubUser
+import com.hitianinside.app.domain.model.HierarchyLevel
+import com.hitianinside.app.domain.model.LeadPosition
+import com.hitianinside.app.domain.model.WorkflowStage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SubPageScaffold(
     title: String,
     onBack: () -> Unit,
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
     Scaffold(
@@ -132,7 +146,8 @@ private fun SubPageScaffold(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
-                    }
+                    },
+                    actions = actions
                 )
                 HorizontalDivider(color = Color(0xFFEAE0DC), thickness = 1.dp)
             }
@@ -141,6 +156,7 @@ private fun SubPageScaffold(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountPage(
     currentUser: ClubUser,
@@ -150,23 +166,29 @@ fun AccountPage(
     onNavigateToTasks: () -> Unit,
     onNavigateToMeetings: () -> Unit,
     onUploadProfilePhoto: (ByteArray, String, (Boolean) -> Unit) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    hasPasswordProvider: Boolean = true,
+    onUpdatePassword: (String, (Result<Unit>) -> Unit) -> Unit = { _, cb -> cb(Result.success(Unit)) },
+    onUpdateProfile: (String, ClubDomain, HierarchyLevel, LeadPosition?) -> Unit = { _, _, _, _ -> }
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var isUploading by remember { mutableStateOf(false) }
     var uploadStatus by remember { mutableStateOf<String?>(null) }
     var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var showPasswordDialog by remember { mutableStateOf(false) }
+    var passwordFeedback by remember { mutableStateOf<String?>(null) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream)
+            scope.launch {
+                val bmp = withContext(Dispatchers.IO) {
+                    decodeSampledBitmap(context, uri, maxDim = 1024)
                 }
-            }.getOrNull()?.let { bmp ->
-                pendingCropBitmap = bmp
+                if (bmp != null) pendingCropBitmap = bmp
             }
         }
     }
@@ -181,7 +203,19 @@ fun AccountPage(
     val myTaskCount = tasks.count { currentUser.uid in it.domainAssignees.keys }
     val upcomingMeetings = events.count { !it.isCompleted }
 
-    SubPageScaffold(title = "Account", onBack = onBack) { padding ->
+    SubPageScaffold(
+        title = "Account",
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = onSignOut) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
+                    contentDescription = "Sign Out",
+                    tint = Color(0xFF801313)
+                )
+            }
+        }
+    ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -299,7 +333,7 @@ fun AccountPage(
                                 color = Color.White.copy(alpha = 0.16f)
                             ) {
                                 Text(
-                                    text = "$roleLabel • ${currentUser.domainEnum().displayName}",
+                                    text = "$roleLabel \u2022 ${if (currentUser.hierarchyEnum() == HierarchyLevel.TEAM_DOMAIN_LEAD) (currentUser.positionEnum()?.displayName ?: "Lead") else currentUser.domainEnum().displayName}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color(0xFFF7EAE4),
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -329,7 +363,12 @@ fun AccountPage(
                         )
                         ProfileInfoRow(Icons.Rounded.Email, "Email", currentUser.email)
                         HorizontalDivider(color = Color(0xFFF0E8E4))
-                        ProfileInfoRow(Icons.Rounded.Groups, "Domain", currentUser.domainEnum().displayName)
+                        val isLead = currentUser.hierarchyEnum() == HierarchyLevel.TEAM_DOMAIN_LEAD
+                        ProfileInfoRow(
+                            Icons.Rounded.Groups,
+                            if (isLead) "Position" else "Domain",
+                            if (isLead) (currentUser.positionEnum()?.displayName ?: "Team & Domain Lead") else currentUser.domainEnum().displayName
+                        )
                         HorizontalDivider(color = Color(0xFFF0E8E4))
                         ProfileInfoRow(Icons.Rounded.Badge, "Access Role", roleLabel)
                     }
@@ -360,20 +399,50 @@ fun AccountPage(
 
             item {
                 OutlinedButton(
-                    onClick = onSignOut,
+                    onClick = { showEditProfileDialog = true },
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = Color(0xFFFCEAEA),
-                        contentColor = Color(0xFF801313)
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF2B1A1A)
                     ),
-                    border = BorderStroke(1.dp, Color(0xFFE8C5C5)),
+                    border = BorderStroke(1.dp, Color(0xFFEAE0DC)),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.ExitToApp, contentDescription = null)
+                    Icon(Icons.Rounded.Edit, contentDescription = null, tint = Color(0xFF801313))
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text("Sign Out", fontWeight = FontWeight.SemiBold)
+                    Text("Edit Profile", fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = { showPasswordDialog = true },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF2B1A1A)
+                    ),
+                    border = BorderStroke(1.dp, Color(0xFFEAE0DC)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color(0xFF801313))
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = if (hasPasswordProvider) "Change Password" else "Set Account Password",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                passwordFeedback?.let { msg ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (msg.contains("success", ignoreCase = true)) Color(0xFF1E7E34) else MaterialTheme.colorScheme.error
+                    )
                 }
             }
         }
@@ -390,6 +459,222 @@ fun AccountPage(
                 onUploadProfilePhoto(croppedBytes, "profile_${currentUser.uid}.jpg") { ok ->
                     isUploading = false
                     uploadStatus = if (ok) "Profile photo updated!" else "Upload failed. Try again."
+                }
+            }
+        )
+    }
+
+    if (showEditProfileDialog) {
+        var editName by remember { mutableStateOf(currentUser.name) }
+        var editHierarchy by remember { mutableStateOf(currentUser.hierarchyEnum()) }
+        var editDomain by remember { mutableStateOf(currentUser.domainEnum()) }
+        var editPosition by remember { mutableStateOf(currentUser.positionEnum() ?: LeadPosition.TEAM_HEAD) }
+        var roleExpanded by remember { mutableStateOf(false) }
+        var domainExpanded by remember { mutableStateOf(false) }
+        var posExpanded by remember { mutableStateOf(false) }
+
+        val allowedRoles = listOf(HierarchyLevel.MEMBER, HierarchyLevel.DOMAIN_SENIOR, HierarchyLevel.TEAM_DOMAIN_LEAD)
+
+        AlertDialog(
+            onDismissRequest = { showEditProfileDialog = false },
+            containerColor = Color.White,
+            title = { Text("Edit Profile", fontWeight = FontWeight.Bold, color = Color(0xFF801313)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Full Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    ExposedDropdownMenuBox(
+                        expanded = roleExpanded,
+                        onExpandedChange = { roleExpanded = !roleExpanded },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = editHierarchy.displayName,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Role") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleExpanded) },
+                            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = roleExpanded,
+                            onDismissRequest = { roleExpanded = false }
+                        ) {
+                            allowedRoles.forEach { role ->
+                                DropdownMenuItem(
+                                    text = { Text(role.displayName) },
+                                    onClick = { editHierarchy = role; roleExpanded = false }
+                                )
+                            }
+                        }
+                    }
+                    if (editHierarchy == HierarchyLevel.TEAM_DOMAIN_LEAD) {
+                        ExposedDropdownMenuBox(
+                            expanded = posExpanded,
+                            onExpandedChange = { posExpanded = !posExpanded },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = editPosition.displayName,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Lead Position") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = posExpanded) },
+                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = posExpanded,
+                                onDismissRequest = { posExpanded = false }
+                            ) {
+                                LeadPosition.entries.forEach { pos ->
+                                    DropdownMenuItem(
+                                        text = { Text(pos.displayName) },
+                                        onClick = { editPosition = pos; posExpanded = false }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        ExposedDropdownMenuBox(
+                            expanded = domainExpanded,
+                            onExpandedChange = { domainExpanded = !domainExpanded },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = editDomain.displayName,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Domain") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = domainExpanded) },
+                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = domainExpanded,
+                                onDismissRequest = { domainExpanded = false }
+                            ) {
+                                ClubDomain.entries.forEach { dom ->
+                                    DropdownMenuItem(
+                                        text = { Text(dom.displayName) },
+                                        onClick = { editDomain = dom; domainExpanded = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateProfile(
+                            editName.trim(),
+                            editDomain,
+                            editHierarchy,
+                            if (editHierarchy == HierarchyLevel.TEAM_DOMAIN_LEAD) editPosition else null
+                        )
+                        showEditProfileDialog = false
+                    },
+                    enabled = editName.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF801313))
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditProfileDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showPasswordDialog) {
+        var newPassword by remember { mutableStateOf("") }
+        var confirmPassword by remember { mutableStateOf("") }
+        var dialogError by remember { mutableStateOf<String?>(null) }
+        var isSaving by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { if (!isSaving) showPasswordDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text(
+                    text = if (hasPasswordProvider) "Change Password" else "Set Account Password",
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF801313)
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (hasPasswordProvider) {
+                            "Enter a new password for your account (minimum 6 characters)."
+                        } else {
+                            "Set a password so you can also sign in with your email and password."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF5C4A4D)
+                    )
+                    OutlinedTextField(
+                        value = newPassword,
+                        onValueChange = { newPassword = it; dialogError = null },
+                        label = { Text("New Password") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = { confirmPassword = it; dialogError = null },
+                        label = { Text("Confirm Password") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    dialogError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when {
+                            newPassword.length < 6 -> dialogError = "Password must be at least 6 characters."
+                            newPassword != confirmPassword -> dialogError = "Passwords do not match."
+                            else -> {
+                                isSaving = true
+                                onUpdatePassword(newPassword) { result ->
+                                    isSaving = false
+                                    result.onSuccess {
+                                        showPasswordDialog = false
+                                        passwordFeedback = "Password updated successfully!"
+                                    }.onFailure { err ->
+                                        dialogError = err.localizedMessage ?: "Failed to update password."
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    enabled = !isSaving,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF801313))
+                ) {
+                    Text(if (isSaving) "Saving..." else "Save")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showPasswordDialog = false },
+                    enabled = !isSaving
+                ) {
+                    Text("Cancel")
                 }
             }
         )
@@ -580,7 +865,7 @@ fun PrivacyPolicyPage(onBack: () -> Unit) {
 }
 
 private enum class AdminSubPage {
-    HOME, MEMBERS, MEETINGS, TASKS
+    HOME, MEMBERS, MEETINGS, TASKS, POLLS, LEAVES, IDEAS
 }
 
 @Composable
@@ -590,9 +875,18 @@ fun AdminConsolePage(
     events: List<ClubEvent>,
     tasks: List<ClubTask>,
     onDeleteUser: (String) -> Unit,
+    onUpdateMemberDetails: (String, String, ClubDomain, HierarchyLevel, LeadPosition?) -> Unit,
     onDeleteEvent: (String) -> Unit,
     onDeleteTask: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    polls: List<com.hitianinside.app.domain.model.ClubPoll> = emptyList(),
+    leaves: List<com.hitianinside.app.domain.model.LeaveApplication> = emptyList(),
+    ideas: List<com.hitianinside.app.domain.model.ClubIdea> = emptyList(),
+    onDeletePoll: (String) -> Unit = {},
+    onDeleteLeave: (String) -> Unit = {},
+    onDeleteIdea: (String) -> Unit = {},
+    latestAppVersion: String = "1.0.0",
+    onUpdateLatestAppVersion: (String) -> Unit = {}
 ) {
     var subPage by remember { mutableStateOf(AdminSubPage.HOME) }
 
@@ -606,6 +900,7 @@ fun AdminConsolePage(
                 currentUserUid = currentUserUid,
                 users = users,
                 onDeleteUser = onDeleteUser,
+                onUpdateMemberDetails = onUpdateMemberDetails,
                 onBack = { subPage = AdminSubPage.HOME }
             )
             return
@@ -624,6 +919,103 @@ fun AdminConsolePage(
                 onDeleteTask = onDeleteTask,
                 onBack = { subPage = AdminSubPage.HOME }
             )
+            return
+        }
+        AdminSubPage.POLLS -> {
+            SubPageScaffold(title = "Manage Polls", onBack = { subPage = AdminSubPage.HOME }) { padding ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(polls, key = { it.id }) { poll ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(poll.question, fontWeight = FontWeight.Bold)
+                                    Text("By ${poll.createdByName} \u2022 ${poll.votes.size} vote(s)", style = MaterialTheme.typography.bodySmall, color = Color(0xFF5C4A4D))
+                                }
+                                IconButton(onClick = { onDeletePoll(poll.id) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete Poll", tint = Color(0xFFB42318))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
+        AdminSubPage.LEAVES -> {
+            SubPageScaffold(title = "Manage Leave Applications", onBack = { subPage = AdminSubPage.HOME }) { padding ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(leaves, key = { it.id }) { leave ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${leave.userName} (${leave.status})", fontWeight = FontWeight.Bold)
+                                    Text("${leave.fromDate} to ${leave.toDate}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF800000))
+                                    Text(leave.reason, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5C4A4D))
+                                }
+                                IconButton(onClick = { onDeleteLeave(leave.id) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete Leave", tint = Color(0xFFB42318))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return
+        }
+        AdminSubPage.IDEAS -> {
+            SubPageScaffold(title = "Manage Ideas", onBack = { subPage = AdminSubPage.HOME }) { padding ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(ideas, key = { it.id }) { idea ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(idea.title, fontWeight = FontWeight.Bold)
+                                    Text("By ${idea.createdByName}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF5C4A4D))
+                                }
+                                IconButton(onClick = { onDeleteIdea(idea.id) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete Idea", tint = Color(0xFFB42318))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             return
         }
         AdminSubPage.HOME -> Unit
@@ -672,6 +1064,79 @@ fun AdminConsolePage(
             }
 
             item {
+                var editableVersion by remember(latestAppVersion) { mutableStateOf(latestAppVersion) }
+                val ctx = LocalContext.current
+                val currentVersion = remember {
+                    runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.0.0"
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Version Control",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF800000)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFFAF6F4),
+                                border = BorderStroke(1.dp, Color(0xFFEAE0DC)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("Current Version", style = MaterialTheme.typography.labelSmall, color = Color(0xFF5C4A4D))
+                                    Text("v$currentVersion", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF1A1112))
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFFCEAEA),
+                                border = BorderStroke(1.dp, Color(0xFFE8C5C5)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("Updatable Version", style = MaterialTheme.typography.labelSmall, color = Color(0xFF800000))
+                                    OutlinedTextField(
+                                        value = editableVersion,
+                                        onValueChange = { editableVersion = it },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
+                        Button(
+                            onClick = { onUpdateLatestAppVersion(editableVersion) },
+                            enabled = editableVersion.isNotBlank() && editableVersion != latestAppVersion,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF800000)),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Save Updatable Version", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            item {
                 AdminActionCard(
                     icon = Icons.Rounded.Groups,
                     title = "Manage Members",
@@ -693,6 +1158,30 @@ fun AdminConsolePage(
                     title = "Manage Tasks",
                     subtitle = "${tasks.size} total task(s) • View & delete",
                     onClick = { subPage = AdminSubPage.TASKS }
+                )
+            }
+            item {
+                AdminActionCard(
+                    icon = Icons.Rounded.AdminPanelSettings,
+                    title = "Manage Polls",
+                    subtitle = "View & manage club polls",
+                    onClick = { subPage = AdminSubPage.POLLS }
+                )
+            }
+            item {
+                AdminActionCard(
+                    icon = Icons.Rounded.Event,
+                    title = "Manage Leave Applications",
+                    subtitle = "Review & manage member leave requests",
+                    onClick = { subPage = AdminSubPage.LEAVES }
+                )
+            }
+            item {
+                AdminActionCard(
+                    icon = Icons.Rounded.AdminPanelSettings,
+                    title = "Manage Ideas",
+                    subtitle = "View & moderate club ideas",
+                    onClick = { subPage = AdminSubPage.IDEAS }
                 )
             }
 
@@ -774,14 +1263,17 @@ private fun AdminActionCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdminMembersPage(
     currentUserUid: String,
     users: List<ClubUser>,
     onDeleteUser: (String) -> Unit,
+    onUpdateMemberDetails: (String, String, ClubDomain, HierarchyLevel, LeadPosition?) -> Unit,
     onBack: () -> Unit
 ) {
     var userToDelete by remember { mutableStateOf<ClubUser?>(null) }
+    var userToEdit by remember { mutableStateOf<ClubUser?>(null) }
 
     SubPageScaffold(title = "Manage Members", onBack = onBack) { padding ->
         LazyColumn(
@@ -795,6 +1287,7 @@ private fun AdminMembersPage(
             items(users, key = { it.uid }) { user ->
                 val roleLabel = if (user.isSuperAdmin()) "Developer" else user.hierarchyEnum().displayName
                 Card(
+                    onClick = { userToEdit = user },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -810,7 +1303,7 @@ private fun AdminMembersPage(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(user.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             Text(
-                                text = "${user.domainEnum().displayName} • $roleLabel",
+                                text = "${user.roleDetailLabel()} • $roleLabel",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF7F0000)
                             )
@@ -825,6 +1318,153 @@ private fun AdminMembersPage(
                 }
             }
         }
+    }
+
+    userToEdit?.let { user ->
+        var editedName by remember(user.uid) { mutableStateOf(user.name) }
+        var editedDomain by remember(user.uid) { mutableStateOf(user.domainEnum()) }
+        var editedHierarchy by remember(user.uid) { mutableStateOf(user.hierarchyEnum()) }
+        var editedPosition by remember(user.uid) { mutableStateOf(user.positionEnum()) }
+        var domainExpanded by remember { mutableStateOf(false) }
+        var hierarchyExpanded by remember { mutableStateOf(false) }
+        var positionExpanded by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { userToEdit = null },
+            containerColor = Color.White,
+            title = { Text("Edit Member", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editedName,
+                        onValueChange = { editedName = it },
+                        label = { Text("Full Name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF801313),
+                            unfocusedBorderColor = Color(0xFFE8DFDC),
+                            focusedLabelColor = Color(0xFF801313)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    ExposedDropdownMenuBox(
+                        expanded = hierarchyExpanded,
+                        onExpandedChange = { hierarchyExpanded = !hierarchyExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = editedHierarchy.displayName,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Hierarchy Role") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = hierarchyExpanded) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = hierarchyExpanded,
+                            onDismissRequest = { hierarchyExpanded = false }
+                        ) {
+                            HierarchyLevel.entries.forEach { level ->
+                                DropdownMenuItem(
+                                    text = { Text(level.displayName) },
+                                    onClick = {
+                                        editedHierarchy = level
+                                        hierarchyExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (editedHierarchy == HierarchyLevel.TEAM_DOMAIN_LEAD) {
+                        ExposedDropdownMenuBox(
+                            expanded = positionExpanded,
+                            onExpandedChange = { positionExpanded = !positionExpanded }
+                        ) {
+                            OutlinedTextField(
+                                value = editedPosition.displayName,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Position") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = positionExpanded) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = positionExpanded,
+                                onDismissRequest = { positionExpanded = false }
+                            ) {
+                                LeadPosition.entries.forEach { pos ->
+                                    DropdownMenuItem(
+                                        text = { Text(pos.displayName) },
+                                        onClick = {
+                                            editedPosition = pos
+                                            positionExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        ExposedDropdownMenuBox(
+                            expanded = domainExpanded,
+                            onExpandedChange = { domainExpanded = !domainExpanded }
+                        ) {
+                            OutlinedTextField(
+                                value = editedDomain.displayName,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Domain") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = domainExpanded) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = domainExpanded,
+                                onDismissRequest = { domainExpanded = false }
+                            ) {
+                                ClubDomain.entries.forEach { domain ->
+                                    DropdownMenuItem(
+                                        text = { Text(domain.displayName) },
+                                        onClick = {
+                                            editedDomain = domain
+                                            domainExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateMemberDetails(
+                            user.uid,
+                            editedName,
+                            editedDomain,
+                            editedHierarchy,
+                            if (editedHierarchy == HierarchyLevel.TEAM_DOMAIN_LEAD) editedPosition else null
+                        )
+                        userToEdit = null
+                    },
+                    enabled = editedName.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF801313))
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { userToEdit = null }) { Text("Cancel") }
+            }
+        )
     }
 
     userToDelete?.let { user ->
@@ -926,7 +1566,15 @@ private fun AdminMeetingsPage(
 private fun AdminTasksPage(
     tasks: List<ClubTask>,
     onDeleteTask: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    polls: List<com.hitianinside.app.domain.model.ClubPoll> = emptyList(),
+    leaves: List<com.hitianinside.app.domain.model.LeaveApplication> = emptyList(),
+    ideas: List<com.hitianinside.app.domain.model.ClubIdea> = emptyList(),
+    onDeletePoll: (String) -> Unit = {},
+    onDeleteLeave: (String) -> Unit = {},
+    onDeleteIdea: (String) -> Unit = {},
+    latestAppVersion: String = "1.0.0",
+    onUpdateLatestAppVersion: (String) -> Unit = {}
 ) {
     var taskToDelete by remember { mutableStateOf<ClubTask?>(null) }
 
@@ -1034,6 +1682,64 @@ fun AboutAppPage(onBack: () -> Unit) {
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFF1A1112)
                     )
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "About HITian Inside",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF800000)
+                        )
+                        Text(
+                            text = "Maroon is the official internal operations app for HITian Inside (hitianinside.in), built to streamline event coverage, social media post workflows, team meetings, polls, idea discussions, and leave management across all club domains.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF5C4A4D)
+                        )
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Developer & Support",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF800000)
+                        )
+                        Text(
+                            text = "Built by Sayan Maity • HITian Inside Tech Team",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF1A1112)
+                        )
+                        Text(
+                            text = "Support: jcsyan7@gmail.com",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF5C4A4D)
+                        )
+                    }
                 }
             }
 
@@ -1150,6 +1856,7 @@ private fun CropPhotoDialog(
     onDismiss: () -> Unit,
     onSave: (ByteArray) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
@@ -1243,8 +1950,12 @@ private fun CropPhotoDialog(
                 }
                 Button(
                     onClick = {
-                        val bytes = cropSquareBitmapToJpeg(bitmap, scale, offset, boxSize)
-                        onSave(bytes)
+                        scope.launch {
+                            val bytes = withContext(Dispatchers.IO) {
+                                cropSquareBitmapToJpeg(bitmap, scale, offset, boxSize)
+                            }
+                            onSave(bytes)
+                        }
                     },
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF801313)),
@@ -1258,6 +1969,21 @@ private fun CropPhotoDialog(
         }
     }
 }
+
+private fun decodeSampledBitmap(
+    context: android.content.Context,
+    uri: Uri,
+    maxDim: Int
+): Bitmap? = runCatching {
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+    var sample = 1
+    while (opts.outWidth / sample > maxDim || opts.outHeight / sample > maxDim) {
+        sample *= 2
+    }
+    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
+}.getOrNull()
 
 private fun cropSquareBitmapToJpeg(
     source: Bitmap,

@@ -35,12 +35,9 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,11 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -75,10 +68,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.hitianinside.app.R
-import com.hitianinside.app.data.model.ClubDomain
-import com.hitianinside.app.data.model.ClubUser
-import com.hitianinside.app.data.model.MeetingType
-import com.hitianinside.app.data.model.TaskCategory
+import com.hitianinside.app.domain.model.ClubDomain
+import com.hitianinside.app.domain.model.ClubUser
+import com.hitianinside.app.domain.model.MeetingType
+import com.hitianinside.app.domain.model.TaskCategory
 
 private val MaroonAccent = Color(0xFF801313)
 private val BlushBg = Color(0xFFFCEAEA)
@@ -302,7 +295,7 @@ fun CreateTaskSheet(
                         placeholder = { Text("Pick date") },
                         trailingIcon = {
                             IconButton(onClick = { showDatePicker = true }) {
-                                Icon(Icons.Rounded.CalendarToday, contentDescription = "Pick Date", tint = MaroonAccent)
+                                androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(id = com.hitianinside.app.R.drawable.ic_date_picker), contentDescription = "Pick Date", modifier = Modifier.size(22.dp))
                             }
                         },
                         singleLine = true,
@@ -318,7 +311,7 @@ fun CreateTaskSheet(
                         placeholder = { Text("Pick time") },
                         trailingIcon = {
                             IconButton(onClick = { showTimePicker = true }) {
-                                Icon(Icons.Rounded.Schedule, contentDescription = "Pick Time", tint = MaroonAccent)
+                                androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(id = com.hitianinside.app.R.drawable.ic_time_picker), contentDescription = "Pick Time", modifier = Modifier.size(22.dp))
                             }
                         },
                         singleLine = true,
@@ -368,7 +361,7 @@ fun CreateTaskSheet(
                     placeholder = { Text("Select post date") },
                     trailingIcon = {
                         IconButton(onClick = { showDatePicker = true }) {
-                            Icon(Icons.Rounded.CalendarToday, contentDescription = "Pick Date", tint = MaroonAccent)
+                            androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(id = com.hitianinside.app.R.drawable.ic_date_picker), contentDescription = "Pick Date", modifier = Modifier.size(22.dp))
                         }
                     },
                     singleLine = true,
@@ -420,52 +413,29 @@ fun CreateTaskSheet(
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState()
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        val sdf = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
-                        date = sdf.format(java.util.Date(millis))
-                        if (selectedCategory == TaskCategory.POST) {
-                            val oneDayBefore = millis - 24L * 60L * 60L * 1000L
-                            deadline = sdf.format(java.util.Date(oneDayBefore))
-                        }
-                    }
-                    showDatePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+        MaroonDatePickerDialog(
+            initialDateString = date,
+            onDismiss = { showDatePicker = false },
+            onDateSelected = { formatted, millis ->
+                date = formatted
+                if (selectedCategory == TaskCategory.POST) {
+                    val sdf = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
+                    val oneDayBefore = millis - 24L * 60L * 60L * 1000L
+                    deadline = sdf.format(java.util.Date(oneDayBefore))
+                }
+                showDatePicker = false
             }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        )
     }
 
     if (showTimePicker) {
-        val timePickerState = rememberTimePickerState()
-        AlertDialog(
-            onDismissRequest = { showTimePicker = false },
-            title = { Text("Select Event Time") },
-            text = { TimePicker(state = timePickerState) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val hour24 = timePickerState.hour
-                    val minute = timePickerState.minute
-                    val amPm = if (hour24 >= 12) "PM" else "AM"
-                    val hour12 = when {
-                        hour24 == 0 -> 12
-                        hour24 > 12 -> hour24 - 12
-                        else -> hour24
-                    }
-                    eventTime = String.format(java.util.Locale.getDefault(), "%d:%02d %s", hour12, minute, amPm)
-                    showTimePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
+        MaroonTimePickerDialog(
+            title = "Select Event Time",
+            initialTimeString = eventTime,
+            onDismiss = { showTimePicker = false },
+            onTimeSelected = { formatted ->
+                eventTime = formatted
+                showTimePicker = false
             }
         )
     }
@@ -602,7 +572,7 @@ fun CreateEventSheet(
                 placeholder = { Text("Pick date") },
                 trailingIcon = {
                     IconButton(onClick = { showDatePicker = true }) {
-                        Icon(Icons.Rounded.CalendarToday, contentDescription = "Pick Date", tint = MaroonAccent)
+                        androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(id = com.hitianinside.app.R.drawable.ic_date_picker), contentDescription = "Pick Date", modifier = Modifier.size(22.dp))
                     }
                 },
                 singleLine = true,
@@ -618,7 +588,7 @@ fun CreateEventSheet(
                 placeholder = { Text("Pick time") },
                 trailingIcon = {
                     IconButton(onClick = { showTimePicker = true }) {
-                        Icon(Icons.Rounded.Schedule, contentDescription = "Pick Time", tint = MaroonAccent)
+                        androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(id = com.hitianinside.app.R.drawable.ic_time_picker), contentDescription = "Pick Time", modifier = Modifier.size(22.dp))
                     }
                 },
                 singleLine = true,
@@ -774,48 +744,24 @@ fun CreateEventSheet(
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState()
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        val sdf = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
-                        eventDate = sdf.format(java.util.Date(millis))
-                    }
-                    showDatePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+        MaroonDatePickerDialog(
+            initialDateString = eventDate,
+            onDismiss = { showDatePicker = false },
+            onDateSelected = { formatted, _ ->
+                eventDate = formatted
+                showDatePicker = false
             }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        )
     }
 
     if (showTimePicker) {
-        val timePickerState = rememberTimePickerState()
-        AlertDialog(
-            onDismissRequest = { showTimePicker = false },
-            title = { Text("Select Time") },
-            text = { TimePicker(state = timePickerState) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val hour24 = timePickerState.hour
-                    val minute = timePickerState.minute
-                    val amPm = if (hour24 >= 12) "PM" else "AM"
-                    val hour12 = when {
-                        hour24 == 0 -> 12
-                        hour24 > 12 -> hour24 - 12
-                        else -> hour24
-                    }
-                    eventTime = String.format(java.util.Locale.getDefault(), "%d:%02d %s", hour12, minute, amPm)
-                    showTimePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
+        MaroonTimePickerDialog(
+            title = "Select Meeting Time",
+            initialTimeString = eventTime,
+            onDismiss = { showTimePicker = false },
+            onTimeSelected = { formatted ->
+                eventTime = formatted
+                showTimePicker = false
             }
         )
     }

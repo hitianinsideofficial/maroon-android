@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,8 +32,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.EventNote
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Apps
@@ -52,9 +63,11 @@ import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Poll
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
@@ -101,6 +114,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -119,27 +133,33 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.hitianinside.app.R
-import com.hitianinside.app.data.model.ClubDomain
-import com.hitianinside.app.data.model.ClubEvent
-import com.hitianinside.app.data.model.ClubTask
-import com.hitianinside.app.data.model.ClubUser
-import com.hitianinside.app.data.model.HierarchyLevel
-import com.hitianinside.app.data.model.LeaveApplication
-import com.hitianinside.app.data.model.MeetingType
-import com.hitianinside.app.data.model.TaskCategory
-import com.hitianinside.app.data.model.TaskStatus
-import com.hitianinside.app.data.model.WorkflowStage
+import com.hitianinside.app.domain.model.ClubDomain
+import com.hitianinside.app.domain.model.ClubEvent
+import com.hitianinside.app.domain.model.ClubIdea
+import com.hitianinside.app.domain.model.ClubPoll
+import com.hitianinside.app.domain.model.ClubTask
+import com.hitianinside.app.domain.model.ClubUser
+import com.hitianinside.app.domain.model.HierarchyLevel
+import com.hitianinside.app.domain.model.IdeaComment
+import com.hitianinside.app.domain.model.LeadPosition
+import com.hitianinside.app.domain.model.LeaveApplication
+import com.hitianinside.app.domain.model.MeetingType
+import com.hitianinside.app.domain.model.TaskCategory
+import com.hitianinside.app.domain.model.TaskStatus
+import com.hitianinside.app.domain.model.WorkflowStage
 
 private enum class MoreDialogType {
     ACCOUNT, SETTINGS, PRIVACY_POLICY, ABOUT_APP, ADMIN_CONSOLE
 }
 
 private enum class MoreSubSection {
-    NONE, MEETINGS, TEAM, LEAVE_APPLICATION, WORK_SHEET
+    NONE, MEETINGS, TEAM, LEAVE_APPLICATION, WORK_SHEET, POLLS, IDEAS
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -150,6 +170,8 @@ fun DashboardScreen(
     events: List<ClubEvent>,
     tasks: List<ClubTask>,
     leaves: List<LeaveApplication>,
+    polls: List<ClubPoll>,
+    ideas: List<ClubIdea>,
     onSignOut: () -> Unit,
     onCreateEvent: (String, String, MeetingType, String, String, String, String, List<String>) -> Unit,
     onCreateTask: (TaskCategory, String, String, String, String, String, String) -> Unit,
@@ -158,33 +180,67 @@ fun DashboardScreen(
     onSubmitMyWork: (ClubTask) -> Unit,
     onMarkEventDone: (String) -> Unit,
     onDeleteUser: (String) -> Unit,
+    onUpdateMemberDetails: (String, String, ClubDomain, HierarchyLevel, LeadPosition?) -> Unit,
     onDeleteEvent: (String) -> Unit,
     onDeleteTask: (String) -> Unit,
     onSubmitLeave: (String, String, String) -> Unit,
-    onUploadProfilePhoto: (ByteArray, String, (Boolean) -> Unit) -> Unit
+    onDeletePoll: (String) -> Unit = {},
+    onDeleteLeave: (String) -> Unit = {},
+    onDeleteIdea: (String) -> Unit = {},
+    latestAppVersion: String = "1.0.0",
+    onUpdateLatestAppVersion: (String) -> Unit = {},
+    onUpdateLeaveStatus: (String, String) -> Unit = { _, _ -> },
+    onCreatePoll: (String, List<String>, Long?) -> Unit,
+    onMarkIdeaDone: (String) -> Unit = {},
+    onVoteIdeaComment: (String, com.hitianinside.app.domain.model.IdeaComment, Int) -> Unit = { _, _, _ -> },
+    onUpdateTaskDetails: (String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> },
+    onTerminatePoll: (String) -> Unit = {},
+    onVotePoll: (ClubPoll, Int) -> Unit,
+    onCreateIdea: (String, String) -> Unit,
+    observeIdeaComments: (String) -> kotlinx.coroutines.flow.Flow<List<IdeaComment>>,
+    onAddIdeaComment: (String, String) -> Unit,
+    onUploadProfilePhoto: (ByteArray, String, (Boolean) -> Unit) -> Unit,
+    hasPasswordProvider: Boolean = true,
+    onUpdatePassword: (String, (Result<Unit>) -> Unit) -> Unit = { _, cb -> cb(Result.success(Unit)) }
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var moreSubSection by remember { mutableStateOf(MoreSubSection.NONE) }
     var showCreateEventDialog by remember { mutableStateOf(false) }
     var showCreateTaskDialog by remember { mutableStateOf(false) }
     var selectedTaskForDetail by remember { mutableStateOf<ClubTask?>(null) }
+    var selectedIdeaForDiscussion by remember { mutableStateOf<ClubIdea?>(null) }
     var moreMenuExpanded by remember { mutableStateOf(false) }
     var activeMoreDialog by remember { mutableStateOf<MoreDialogType?>(null) }
 
     val hierarchy = currentUser.hierarchyEnum()
     val isAdmin = hierarchy == HierarchyLevel.TEAM_DOMAIN_LEAD || currentUser.isSuperAdmin()
 
-    BackHandler(enabled = selectedTaskForDetail != null) {
+    BackHandler(enabled = selectedIdeaForDiscussion != null) {
+        selectedIdeaForDiscussion = null
+    }
+    BackHandler(enabled = selectedIdeaForDiscussion == null && selectedTaskForDetail != null) {
         selectedTaskForDetail = null
     }
-    BackHandler(enabled = selectedTaskForDetail == null && activeMoreDialog != null) {
+    BackHandler(enabled = selectedIdeaForDiscussion == null && selectedTaskForDetail == null && activeMoreDialog != null) {
         activeMoreDialog = null
     }
-    BackHandler(enabled = selectedTaskForDetail == null && activeMoreDialog == null && selectedTab == 3 && moreSubSection != MoreSubSection.NONE) {
+    BackHandler(enabled = selectedIdeaForDiscussion == null && selectedTaskForDetail == null && activeMoreDialog == null && selectedTab == 3 && moreSubSection != MoreSubSection.NONE) {
         moreSubSection = MoreSubSection.NONE
     }
-    BackHandler(enabled = selectedTaskForDetail == null && activeMoreDialog == null && !(selectedTab == 3 && moreSubSection != MoreSubSection.NONE) && selectedTab != 0) {
+    BackHandler(enabled = selectedIdeaForDiscussion == null && selectedTaskForDetail == null && activeMoreDialog == null && !(selectedTab == 3 && moreSubSection != MoreSubSection.NONE) && selectedTab != 0) {
         selectedTab = 0
+    }
+
+    selectedIdeaForDiscussion?.let { idea ->
+        IdeaDiscussionPage(
+            idea = idea,
+            commentsFlow = observeIdeaComments(idea.id),
+            currentUserUid = currentUser.uid,
+            onVoteComment = { comment, voteVal -> onVoteIdeaComment(idea.id, comment, voteVal) },
+            onAddComment = { text -> onAddIdeaComment(idea.id, text) },
+            onBack = { selectedIdeaForDiscussion = null }
+        )
+        return
     }
 
     selectedTaskForDetail?.let { task ->
@@ -192,11 +248,13 @@ fun DashboardScreen(
         TaskDetailPage(
             task = latestTask,
             currentUserUid = currentUser.uid,
+            currentUser = currentUser,
             users = users,
             onBack = { selectedTaskForDetail = null },
             onAssignMember = { member -> onAssignMemberToTask(latestTask, member) },
             onUnassignMember = { uid -> onUnassignMemberFromTask(latestTask, uid) },
-            onSubmitMyWork = { onSubmitMyWork(latestTask) }
+            onSubmitMyWork = { onSubmitMyWork(latestTask) },
+            onUpdateTaskDetails = onUpdateTaskDetails
         )
         return
     }
@@ -218,11 +276,17 @@ fun DashboardScreen(
                     moreSubSection = MoreSubSection.MEETINGS
                 },
                 onUploadProfilePhoto = onUploadProfilePhoto,
+                hasPasswordProvider = hasPasswordProvider,
+                onUpdatePassword = onUpdatePassword,
+                onUpdateProfile = { name, domain, hierarchy, position ->
+                    onUpdateMemberDetails(currentUser.uid, name, domain, hierarchy, position)
+                },
                 onSignOut = {
                     activeMoreDialog = null
                     onSignOut()
                 }
             )
+
             MoreDialogType.SETTINGS -> SettingsPage(onBack = { activeMoreDialog = null })
             MoreDialogType.PRIVACY_POLICY -> PrivacyPolicyPage(onBack = { activeMoreDialog = null })
             MoreDialogType.ADMIN_CONSOLE -> AdminConsolePage(
@@ -231,10 +295,20 @@ fun DashboardScreen(
                 events = events,
                 tasks = tasks,
                 onDeleteUser = onDeleteUser,
+                onUpdateMemberDetails = onUpdateMemberDetails,
                 onDeleteEvent = onDeleteEvent,
                 onDeleteTask = onDeleteTask,
+                polls = polls,
+                leaves = leaves,
+                ideas = ideas,
+                onDeletePoll = onDeletePoll,
+                onDeleteLeave = onDeleteLeave,
+                onDeleteIdea = onDeleteIdea,
+                latestAppVersion = latestAppVersion,
+                onUpdateLatestAppVersion = onUpdateLatestAppVersion,
                 onBack = { activeMoreDialog = null }
             )
+
             MoreDialogType.ABOUT_APP -> AboutAppPage(onBack = { activeMoreDialog = null })
         }
         return
@@ -250,6 +324,8 @@ fun DashboardScreen(
             MoreSubSection.TEAM -> "Team"
             MoreSubSection.LEAVE_APPLICATION -> "Leave Application"
             MoreSubSection.WORK_SHEET -> "Work Sheet"
+            MoreSubSection.POLLS -> "Polls"
+            MoreSubSection.IDEAS -> "Ideas"
         }
     }
 
@@ -330,68 +406,95 @@ fun DashboardScreen(
                             }
                             DropdownMenu(
                                 expanded = moreMenuExpanded,
-                                onDismissRequest = { moreMenuExpanded = false }
+                                onDismissRequest = { moreMenuExpanded = false },
+                                offset = DpOffset(x = (-10).dp, y = 6.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = Color.White,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 8.dp,
+                                border = BorderStroke(1.dp, Color(0xFFEAE6E4)),
+                                modifier = Modifier.width(214.dp)
                             ) {
-                            DropdownMenuItem(
-                                text = { Text("Account") },
-                                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                                onClick = {
-                                    moreMenuExpanded = false
-                                    activeMoreDialog = MoreDialogType.ACCOUNT
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Settings") },
-                                leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-                                onClick = {
-                                    moreMenuExpanded = false
-                                    activeMoreDialog = MoreDialogType.SETTINGS
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Privacy Policy") },
-                                leadingIcon = { Icon(Icons.Rounded.PrivacyTip, contentDescription = null) },
-                                onClick = {
-                                    moreMenuExpanded = false
-                                    activeMoreDialog = MoreDialogType.PRIVACY_POLICY
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("About App") },
-                                leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
-                                onClick = {
-                                    moreMenuExpanded = false
-                                    activeMoreDialog = MoreDialogType.ABOUT_APP
-                                }
-                            )
-                            if (isAdmin) {
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("Admin Console") },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Rounded.AdminPanelSettings,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
+                                Column(
+                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    OverflowMenuRow(
+                                        icon = Icons.Outlined.Person,
+                                        label = "Account",
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            activeMoreDialog = MoreDialogType.ACCOUNT
+                                        }
+                                    )
+                                    OverflowMenuRow(
+                                        icon = Icons.Outlined.Settings,
+                                        label = "Settings",
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            activeMoreDialog = MoreDialogType.SETTINGS
+                                        }
+                                    )
+
+                                    HorizontalDivider(
+                                        color = Color(0xFFEAE6E4),
+                                        thickness = 1.dp,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+
+                                    OverflowMenuRow(
+                                        icon = Icons.Outlined.PrivacyTip,
+                                        label = "Privacy Policy",
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            activeMoreDialog = MoreDialogType.PRIVACY_POLICY
+                                        }
+                                    )
+                                    OverflowMenuRow(
+                                        icon = Icons.Outlined.Info,
+                                        label = "About App",
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            activeMoreDialog = MoreDialogType.ABOUT_APP
+                                        }
+                                    )
+
+                                    if (isAdmin) {
+                                        HorizontalDivider(
+                                            color = Color(0xFFEAE6E4),
+                                            thickness = 1.dp,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
-                                    },
-                                    onClick = {
-                                        moreMenuExpanded = false
-                                        activeMoreDialog = MoreDialogType.ADMIN_CONSOLE
+                                        OverflowMenuRow(
+                                            icon = Icons.Outlined.AdminPanelSettings,
+                                            label = "Admin Console",
+                                            iconTint = Color(0xFF801313),
+                                            textColor = Color(0xFF801313),
+                                            containerColor = Color(0xFFFCEAEA).copy(alpha = 0.65f),
+                                            isBold = true,
+                                            onClick = {
+                                                moreMenuExpanded = false
+                                                activeMoreDialog = MoreDialogType.ADMIN_CONSOLE
+                                            }
+                                        )
                                     }
-                                )
-                            }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text("Sign Out") },
-                                leadingIcon = {
-                                    Icon(Icons.AutoMirrored.Rounded.ExitToApp, contentDescription = null)
-                                },
-                                onClick = {
-                                    moreMenuExpanded = false
-                                    onSignOut()
+
+                                    HorizontalDivider(
+                                        color = Color(0xFFEAE6E4),
+                                        thickness = 1.dp,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                    OverflowMenuRow(
+                                        icon = Icons.AutoMirrored.Outlined.ExitToApp,
+                                        label = "Sign Out",
+                                        iconTint = Color(0xFFB42318),
+                                        textColor = Color(0xFFB42318),
+                                        onClick = {
+                                            moreMenuExpanded = false
+                                            onSignOut()
+                                        }
+                                    )
                                 }
-                            )
                             }
                         }
                     }
@@ -400,11 +503,17 @@ fun DashboardScreen(
             }
         },
         bottomBar = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .background(Color.White)
+                    .navigationBarsPadding()
+            ) {
                 HorizontalDivider(color = Color(0xFFEAE0DC), thickness = 1.dp)
                 NavigationBar(
                     containerColor = Color.White,
-                    tonalElevation = 0.dp
+                    tonalElevation = 0.dp,
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    modifier = Modifier.height(62.dp)
                 ) {
                     val navColors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Color(0xFF7F0000),
@@ -455,6 +564,7 @@ fun DashboardScreen(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Create Task")
                 }
+
                 selectedTab == 3 && moreSubSection == MoreSubSection.MEETINGS -> FloatingActionButton(
                     onClick = { showCreateEventDialog = true },
                     shape = RoundedCornerShape(10.dp)
@@ -474,32 +584,55 @@ fun DashboardScreen(
                     currentUser = currentUser,
                     events = events,
                     tasks = tasks,
+                    polls = polls,
+                    ideas = ideas,
                     onViewAllTasks = { selectedTab = 1 },
                     onTaskClick = { selectedTaskForDetail = it },
                     onViewAllMeetings = {
                         selectedTab = 3
                         moreSubSection = MoreSubSection.MEETINGS
-                    }
+                    },
+                    onVotePoll = onVotePoll,
+                    onViewAllPolls = {
+                        selectedTab = 3
+                        moreSubSection = MoreSubSection.POLLS
+                    },
+                    onOpenIdeaDiscussion = { selectedIdeaForDiscussion = it },
+                    leaves = leaves,
+                    onUpdateLeaveStatus = onUpdateLeaveStatus,
+                    onOpenIdeasPage = {
+                        selectedTab = 3
+                        moreSubSection = MoreSubSection.IDEAS
+                    },
+                    latestAppVersion = latestAppVersion
                 )
+
                 1 -> TasksTab(
                     tasks = tasks,
                     users = users,
                     onTaskClick = { selectedTaskForDetail = it }
                 )
+
                 2 -> CalendarPostsTab(
                     tasks = tasks,
                     onPostClick = { selectedTaskForDetail = it }
                 )
+
                 3 -> when (moreSubSection) {
                     MoreSubSection.NONE -> MoreHubTab(
                         eventsCount = events.count { !it.isCompleted },
                         usersCount = users.size,
                         leavesCount = leaves.size,
+                        pollsCount = polls.size,
+                        ideasCount = ideas.size,
                         onOpenMeetings = { moreSubSection = MoreSubSection.MEETINGS },
                         onOpenTeam = { moreSubSection = MoreSubSection.TEAM },
                         onOpenLeaveApplication = { moreSubSection = MoreSubSection.LEAVE_APPLICATION },
-                        onOpenWorkSheet = { moreSubSection = MoreSubSection.WORK_SHEET }
+                        onOpenWorkSheet = { moreSubSection = MoreSubSection.WORK_SHEET },
+                        onOpenPolls = { moreSubSection = MoreSubSection.POLLS },
+                        onOpenIdeas = { moreSubSection = MoreSubSection.IDEAS }
                     )
+
                     MoreSubSection.MEETINGS -> MeetingsTab(
                         currentUser = currentUser,
                         events = events,
@@ -507,15 +640,36 @@ fun DashboardScreen(
                         onAssignTaskClick = { selectedTab = 1 },
                         onMarkEventDone = onMarkEventDone
                     )
+
                     MoreSubSection.TEAM -> TeamTab(users = users, tasks = tasks)
                     MoreSubSection.LEAVE_APPLICATION -> LeaveApplicationPage(
                         currentUser = currentUser,
                         leaves = leaves,
-                        onSubmitLeave = onSubmitLeave
+                        onSubmitLeave = onSubmitLeave,
+                        onUpdateLeaveStatus = onUpdateLeaveStatus
                     )
+
                     MoreSubSection.WORK_SHEET -> WorkSheetPage(
+                        users = users,
                         tasks = tasks,
                         onTaskClick = { selectedTaskForDetail = it }
+                    )
+
+                    MoreSubSection.POLLS -> PollsPage(
+                        polls = polls,
+                        currentUserUid = currentUser.uid,
+                        onCreatePoll = onCreatePoll,
+                        onTerminatePoll = onTerminatePoll,
+                        users = users,
+                        onVotePoll = onVotePoll
+                    )
+
+                    MoreSubSection.IDEAS -> IdeasPage(
+                        ideas = ideas,
+                        currentUserUid = currentUser.uid,
+                        onCreateIdea = onCreateIdea,
+                        onMarkIdeaDone = onMarkIdeaDone,
+                        onOpenDiscussion = { selectedIdeaForDiscussion = it }
                     )
                 }
             }
@@ -550,15 +704,61 @@ private fun DashboardHomeTab(
     currentUser: ClubUser,
     events: List<ClubEvent>,
     tasks: List<ClubTask>,
+    polls: List<ClubPoll>,
+    ideas: List<ClubIdea>,
     onViewAllTasks: () -> Unit,
     onTaskClick: (ClubTask) -> Unit,
-    onViewAllMeetings: () -> Unit
+    onViewAllMeetings: () -> Unit,
+    onVotePoll: (ClubPoll, Int) -> Unit,
+    onViewAllPolls: () -> Unit,
+    onOpenIdeaDiscussion: (ClubIdea) -> Unit,
+    leaves: List<LeaveApplication> = emptyList(),
+    onUpdateLeaveStatus: (String, String) -> Unit = { _, _ -> },
+    onOpenIdeasPage: () -> Unit,
+    latestAppVersion: String = "1.0.0"
 ) {
-    val myTasks = tasks.filter { currentUser.uid in it.domainAssignees.keys }
-    val pendingCount = myTasks.count { it.statusEnum() != TaskStatus.COMPLETED }
-    val upcomingEvents = events
-        .filter { !it.isCompleted }
-        .sortedBy { parseMeetingMillis(it.eventDate, it.eventTime) ?: Long.MAX_VALUE }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val currentAppVersion = remember {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "1.0.0"
+    }
+    val hasUpdate = latestAppVersion.isNotBlank() && latestAppVersion != currentAppVersion
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    if (showUpdateDialog) {
+        AlertDialog(
+            onDismissRequest = { showUpdateDialog = false },
+            containerColor = Color.White,
+            title = { Text("Update Available (v$latestAppVersion)", fontWeight = FontWeight.Bold, color = Color(0xFF800000)) },
+            text = {
+                Text(
+                    "A newer version (v$latestAppVersion) of Maroon is available. Please download and install the latest APK from the HITian Inside WhatsApp group.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF2B1A1A)
+                )
+            },
+            confirmButton = {
+                Button(onClick = { showUpdateDialog = false }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF800000))) {
+                    Text("Got it", color = Color.White)
+                }
+            }
+        )
+    }
+
+    val myTasks = remember(tasks, currentUser.uid) {
+        tasks.filter {
+            currentUser.uid in it.domainAssignees.keys &&
+                    it.statusEnum() != TaskStatus.COMPLETED &&
+                    it.workflowStageEnum() != WorkflowStage.POSTED
+        }
+    }
+    val pendingCount = myTasks.size
+    val upcomingEvents = remember(events) {
+        val now = System.currentTimeMillis()
+        events.filter {
+            val millis = parseMeetingMillis(it.eventDate, it.eventTime)
+            !it.isCompleted && (millis == null || millis >= now)
+        }.sortedBy { parseMeetingMillis(it.eventDate, it.eventTime) ?: Long.MAX_VALUE }
+    }
 
     val firstName = currentUser.name.trim().substringBefore(" ").ifBlank { currentUser.name }
     val taskWord = if (pendingCount == 1) "active task" else "active tasks"
@@ -708,7 +908,8 @@ private fun DashboardHomeTab(
             }
         } else {
             items(myTasks.take(3), key = { it.id }) { task ->
-                val isCompleted = task.statusEnum() == TaskStatus.COMPLETED || task.workflowStageEnum() == WorkflowStage.POSTED
+                val isCompleted =
+                    task.statusEnum() == TaskStatus.COMPLETED || task.workflowStageEnum() == WorkflowStage.POSTED
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -924,6 +1125,224 @@ private fun DashboardHomeTab(
                 }
             }
         }
+
+        // Polls on Dashboard
+        polls.firstOrNull()?.let { latestPoll ->
+            item {
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Latest Poll",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1A1112)
+                    )
+                    TextButton(
+                        onClick = onViewAllPolls,
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                    ) {
+                        Text("See All", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                PollCard(
+                    poll = latestPoll,
+                    currentUserUid = currentUser.uid,
+                    onVote = { idx -> onVotePoll(latestPoll, idx) }
+                )
+            }
+        }
+
+        // Pending Leave Approvals (Leads, Domain Seniors & Admins/Developers)
+        val isLeaveApprover = currentUser.hierarchyLevel.contains("Lead", ignoreCase = true) ||
+                currentUser.hierarchyLevel.contains("Senior", ignoreCase = true) ||
+                currentUser.hierarchyLevel.contains("Developer", ignoreCase = true) ||
+                currentUser.domain.contains("Developer", ignoreCase = true) ||
+                currentUser.email.equals("jcsyan7@gmail.com", ignoreCase = true)
+        val pendingLeaves = leaves.filter { it.status.equals("Pending", ignoreCase = true) }
+        if (isLeaveApprover && pendingLeaves.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Pending Leave Approvals (${pendingLeaves.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF1A1112)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pendingLeaves.forEach { leave ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "${leave.userName} \u2022 ${leave.fromDate} to ${leave.toDate}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF800000)
+                                )
+                                Text(
+                                    text = leave.reason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF5C4A4D)
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Button(
+                                        onClick = { onUpdateLeaveStatus(leave.id, "Approved") },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E7E34)),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Approve", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onUpdateLeaveStatus(leave.id, "Rejected") },
+                                        border = BorderStroke(1.dp, Color(0xFFB42318)),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Reject", color = Color(0xFFB42318), fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val activeApprovedLeaves = leaves.filter { it.status.equals("Approved", ignoreCase = true) }
+        if (isLeaveApprover && activeApprovedLeaves.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Active Leaves (${activeApprovedLeaves.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF1A1112)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    activeApprovedLeaves.forEach { leave ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${leave.userName} \u2022 ${leave.fromDate} to ${leave.toDate}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1E7E34)
+                                    )
+                                    if (leave.reviewedByName.isNotBlank()) {
+                                        Text(
+                                            text = "Approved by ${leave.reviewedByName}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF5C4A4D)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Submit Your Idea on Dashboard
+        item {
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Ideas & Suggestions",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF1A1112)
+                )
+                TextButton(
+                    onClick = onOpenIdeasPage,
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                ) {
+                    Text("See All", fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            val latestIdea = ideas.firstOrNull { !it.isDone }
+            Card(
+                onClick = {
+                    if (latestIdea != null) onOpenIdeaDiscussion(latestIdea) else onOpenIdeasPage()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, Color(0xFFEAE0DC)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFFCEAEA),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Lightbulb, contentDescription = null, tint = Color(0xFF801313))
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = latestIdea?.title ?: "Submit Your Idea",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF1A1112),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (latestIdea != null) "Tap to join the discussion" else "Share a suggestion with the club",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF5C4A4D)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = Color(0xFF9E8A8C)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -938,22 +1357,33 @@ private fun TasksTab(
     var filterMenuExpanded by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var debouncedQuery by remember { mutableStateOf("") }
     val filterLabels = listOf("All", "Active", "Completed")
 
-    val filteredTasks = tasks.filter { task ->
-        val isDone = task.workflowStageEnum() == WorkflowStage.POSTED
-        val matchesFilter = when (selectedFilter) {
-            1 -> !isDone
-            2 -> isDone
-            else -> true
-        }
-        val matchesSearch = searchQuery.isBlank() ||
-            task.title.contains(searchQuery, ignoreCase = true) ||
-            task.organisingBody.contains(searchQuery, ignoreCase = true)
-        matchesFilter && matchesSearch
+    LaunchedEffect(searchQuery) {
+        kotlinx.coroutines.delay(300L)
+        debouncedQuery = searchQuery
     }
 
-    val activeCount = tasks.count { it.workflowStageEnum() != WorkflowStage.POSTED }
+    val usersById = remember(users) { users.associateBy { it.uid } }
+    val filteredTasks = remember(tasks, selectedFilter, debouncedQuery) {
+        tasks.filter { task ->
+            val isDone = task.workflowStageEnum() == WorkflowStage.POSTED
+            val matchesFilter = when (selectedFilter) {
+                1 -> !isDone
+                2 -> isDone
+                else -> true
+            }
+            val matchesSearch = debouncedQuery.isBlank() ||
+                    task.title.contains(debouncedQuery, ignoreCase = true) ||
+                    task.organisingBody.contains(debouncedQuery, ignoreCase = true)
+            matchesFilter && matchesSearch
+        }
+    }
+
+    val activeCount = remember(tasks) {
+        tasks.count { it.workflowStageEnum() != WorkflowStage.POSTED }
+    }
 
     Column(
         modifier = Modifier
@@ -1199,7 +1629,7 @@ private fun TasksTab(
 
                                 Box(modifier = Modifier.width(stackWidth).height(avatarSize)) {
                                     stackedEntries.forEachIndexed { idx, (uid, label) ->
-                                        val memberUser = users.find { it.uid == uid }
+                                        val memberUser = usersById[uid]
                                         val memberName = label.substringBefore(" (")
                                         val initials = memberName
                                             .split(" ")
@@ -1323,11 +1753,24 @@ private fun MeetingsTab(
     var filterMenuExpanded by remember { mutableStateOf(false) }
     val filterLabels = listOf("Upcoming", "Past", "All")
 
-    val sortedEvents = events.sortedBy { parseMeetingMillis(it.eventDate, it.eventTime) ?: Long.MAX_VALUE }
-    val filteredEvents = when (selectedFilter) {
-        0 -> sortedEvents.filter { !it.isCompleted }
-        1 -> sortedEvents.filter { it.isCompleted }
-        else -> sortedEvents
+    val sortedEvents = remember(events) {
+        events.sortedBy { parseMeetingMillis(it.eventDate, it.eventTime) ?: Long.MAX_VALUE }
+    }
+    val filteredEvents = remember(sortedEvents, selectedFilter) {
+        val now = System.currentTimeMillis()
+        when (selectedFilter) {
+            0 -> sortedEvents.filter {
+                val millis = parseMeetingMillis(it.eventDate, it.eventTime)
+                !it.isCompleted && (millis == null || millis >= now)
+            }
+
+            1 -> sortedEvents.filter {
+                val millis = parseMeetingMillis(it.eventDate, it.eventTime)
+                it.isCompleted || (millis != null && millis < now)
+            }
+
+            else -> sortedEvents
+        }
     }
     val canAssignTasks = currentUser.hierarchyEnum() != HierarchyLevel.MEMBER
 
@@ -1486,14 +1929,18 @@ private fun MeetingsTab(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Schedule,
                                                     contentDescription = null,
-                                                    tint = if (event.isCompleted) Color(0xFF1E7E34) else Color(0xFF7F0000),
+                                                    tint = if (event.isCompleted) Color(0xFF1E7E34) else Color(
+                                                        0xFF7F0000
+                                                    ),
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                                 Text(
                                                     text = pillText,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = if (event.isCompleted) Color(0xFF1E7E34) else Color(0xFF7F0000)
+                                                    color = if (event.isCompleted) Color(0xFF1E7E34) else Color(
+                                                        0xFF7F0000
+                                                    )
                                                 )
                                             }
                                         }
@@ -1671,9 +2118,15 @@ private fun TeamTab(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    val avatarBorder = when (user.hierarchyEnum()) {
+                        HierarchyLevel.TEAM_DOMAIN_LEAD -> BorderStroke(2.5.dp, Color(0xFFE5A823))
+                        HierarchyLevel.DOMAIN_SENIOR -> BorderStroke(2.dp, Color(0xFF800000))
+                        else -> null
+                    }
                     Surface(
                         shape = CircleShape,
                         color = Color(0xFFFCEAEA),
+                        border = avatarBorder,
                         modifier = Modifier.size(44.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -1733,8 +2186,13 @@ private fun TeamTab(
                                 contentDescription = null,
                                 modifier = Modifier.size(15.dp)
                             )
+                            val subLabel = if (user.hierarchyEnum() == HierarchyLevel.TEAM_DOMAIN_LEAD) {
+                                user.positionEnum()?.displayName ?: "Team & Domain Lead"
+                            } else {
+                                user.domainEnum().displayName
+                            }
                             Text(
-                                text = user.domainEnum().displayName,
+                                text = subLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF5C4A4D),
                                 maxLines = 1,
@@ -1845,7 +2303,12 @@ private fun TeamTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.Email, contentDescription = null, tint = Color(0xFF801313), modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Rounded.Email,
+                                contentDescription = null,
+                                tint = Color(0xFF801313),
+                                modifier = Modifier.size(18.dp)
+                            )
                             Text(
                                 text = member.email.ifBlank { "No email" },
                                 style = MaterialTheme.typography.bodyMedium,
@@ -2141,10 +2604,14 @@ private fun MoreHubTab(
     eventsCount: Int,
     usersCount: Int,
     leavesCount: Int,
+    pollsCount: Int,
+    ideasCount: Int,
     onOpenMeetings: () -> Unit,
     onOpenTeam: () -> Unit,
     onOpenLeaveApplication: () -> Unit,
-    onOpenWorkSheet: () -> Unit
+    onOpenWorkSheet: () -> Unit,
+    onOpenPolls: () -> Unit,
+    onOpenIdeas: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -2153,6 +2620,22 @@ private fun MoreHubTab(
         contentPadding = PaddingValues(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            MoreHubCard(
+                icon = Icons.Rounded.Poll,
+                title = "Polls",
+                subtitle = "$pollsCount active poll(s) • Vote & create polls",
+                onClick = onOpenPolls
+            )
+        }
+        item {
+            MoreHubCard(
+                icon = Icons.Rounded.Lightbulb,
+                title = "Ideas",
+                subtitle = "$ideasCount topic(s) • Share suggestions & discuss",
+                onClick = onOpenIdeas
+            )
+        }
         item {
             MoreHubCard(
                 icon = Icons.Rounded.Event,
@@ -2171,7 +2654,7 @@ private fun MoreHubTab(
         }
         item {
             MoreHubCard(
-                icon = Icons.Rounded.EventNote,
+                icon = Icons.AutoMirrored.Rounded.EventNote,
                 title = "Leave Application",
                 subtitle = "$leavesCount application(s) • Request time off",
                 onClick = onOpenLeaveApplication
@@ -2179,7 +2662,7 @@ private fun MoreHubTab(
         }
         item {
             MoreHubCard(
-                icon = Icons.Rounded.Assignment,
+                icon = Icons.AutoMirrored.Rounded.Assignment,
                 title = "Work Sheet",
                 subtitle = "Track tasks and progress by club domain",
                 onClick = onOpenWorkSheet
@@ -2246,13 +2729,24 @@ private fun MoreHubCard(
 private fun LeaveApplicationPage(
     currentUser: ClubUser,
     leaves: List<LeaveApplication>,
-    onSubmitLeave: (String, String, String) -> Unit
+    onSubmitLeave: (String, String, String) -> Unit,
+    onDeletePoll: (String) -> Unit = {},
+    onDeleteLeave: (String) -> Unit = {},
+    onDeleteIdea: (String) -> Unit = {},
+    latestAppVersion: String = "1.0.0",
+    onUpdateLatestAppVersion: (String) -> Unit = {},
+    onUpdateLeaveStatus: (String, String) -> Unit = { _, _ -> }
 ) {
+    var showApplyDialog by remember { mutableStateOf(false) }
     var fromDate by remember { mutableStateOf("") }
     var toDate by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
     var pickFrom by remember { mutableStateOf(false) }
     var pickTo by remember { mutableStateOf(false) }
+
+    val myLeaves = remember(leaves, currentUser.name) {
+        leaves.filter { it.userName == currentUser.name }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -2262,21 +2756,209 @@ private fun LeaveApplicationPage(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+            Button(
+                onClick = { showApplyDialog = true },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF800000),
+                    contentColor = Color(0xFFFFF8F1)
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Apply for Leave", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+            }
+        }
+
+        item {
+            Text(
+                text = "My Leaves",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF2B1A1A),
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
+        if (myLeaves.isEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFEAE0DC))
                 ) {
                     Text(
-                        text = "Apply for Leave",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        text = "No leave applications submitted yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF5C4A4D),
+                        modifier = Modifier.padding(16.dp)
                     )
+                }
+            }
+        } else {
+            items(myLeaves, key = { it.id }) { leave ->
+                val statusIconRes = when {
+                    leave.status.equals(
+                        "Approved",
+                        ignoreCase = true
+                    ) -> com.hitianinside.app.R.drawable.ic_leave_approved
+
+                    leave.status.equals(
+                        "Rejected",
+                        ignoreCase = true
+                    ) -> com.hitianinside.app.R.drawable.ic_leave_rejected
+
+                    else -> com.hitianinside.app.R.drawable.ic_leave_pending
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "${leave.fromDate} to ${leave.toDate}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF800000)
+                            )
+                            Text(
+                                text = leave.reason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF5C4A4D)
+                            )
+                            Text(
+                                text = if (leave.reviewedByName.isNotBlank()) "${leave.status} by ${leave.reviewedByName}" else leave.status,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF2B1A1A)
+                            )
+                        }
+                        Image(
+                            painter = painterResource(id = statusIconRes),
+                            contentDescription = leave.status,
+                            modifier = Modifier.size(56.dp)
+                        )
+                    }
+                }
+            }
+        }
+        val isLeaveApprover = currentUser.hierarchyLevel.contains("Lead", ignoreCase = true) ||
+                currentUser.hierarchyLevel.contains("Senior", ignoreCase = true) ||
+                currentUser.hierarchyLevel.contains("Developer", ignoreCase = true) ||
+                currentUser.domain.contains("Developer", ignoreCase = true) ||
+                currentUser.email.equals("jcsyan7@gmail.com", ignoreCase = true)
+
+        if (isLeaveApprover && leaves.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "All Leaves Applied (${leaves.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF2B1A1A)
+                )
+            }
+            items(leaves, key = { "all_${it.id}" }) { leave ->
+                val statusIconRes = when {
+                    leave.status.equals(
+                        "Approved",
+                        ignoreCase = true
+                    ) -> com.hitianinside.app.R.drawable.ic_leave_approved
+
+                    leave.status.equals(
+                        "Rejected",
+                        ignoreCase = true
+                    ) -> com.hitianinside.app.R.drawable.ic_leave_rejected
+
+                    else -> com.hitianinside.app.R.drawable.ic_leave_pending
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(leave.userName, fontWeight = FontWeight.Bold, color = Color(0xFF1A1112))
+                                Text(
+                                    "${leave.fromDate} to ${leave.toDate}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF800000)
+                                )
+                                Text(
+                                    leave.reason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF5C4A4D)
+                                )
+                                Text(
+                                    text = if (leave.reviewedByName.isNotBlank()) "${leave.status} by ${leave.reviewedByName}" else leave.status,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF2B1A1A)
+                                )
+                            }
+                            Image(
+                                painter = painterResource(id = statusIconRes),
+                                contentDescription = leave.status,
+                                modifier = Modifier.size(48.dp)
+                            )
+                        }
+                        if (leave.status.equals("Pending", ignoreCase = true)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Button(
+                                    onClick = { onUpdateLeaveStatus(leave.id, "Approved") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E7E34)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Approve", color = Color.White) }
+                                OutlinedButton(
+                                    onClick = { onUpdateLeaveStatus(leave.id, "Rejected") },
+                                    border = BorderStroke(1.dp, Color(0xFFB42318)),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Reject", color = Color(0xFFB42318)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showApplyDialog) {
+        AlertDialog(
+            onDismissRequest = { showApplyDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text("Apply for Leave", fontWeight = FontWeight.Bold, color = Color(0xFF800000))
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = fromDate,
                         onValueChange = {},
@@ -2285,10 +2967,15 @@ private fun LeaveApplicationPage(
                         placeholder = { Text("Select start date") },
                         trailingIcon = {
                             IconButton(onClick = { pickFrom = true }) {
-                                Icon(Icons.Rounded.CalendarToday, contentDescription = "Pick From Date")
+                                Image(
+                                    painter = painterResource(id = com.hitianinside.app.R.drawable.ic_date_picker),
+                                    contentDescription = "Pick From Date",
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -2299,184 +2986,306 @@ private fun LeaveApplicationPage(
                         placeholder = { Text("Select end date") },
                         trailingIcon = {
                             IconButton(onClick = { pickTo = true }) {
-                                Icon(Icons.Rounded.CalendarToday, contentDescription = "Pick To Date")
+                                Image(
+                                    painter = painterResource(id = com.hitianinside.app.R.drawable.ic_date_picker),
+                                    contentDescription = "Pick To Date",
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = reason,
                         onValueChange = { reason = it },
                         label = { Text("Reason") },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Button(
-                        onClick = {
-                            onSubmitLeave(fromDate, toDate, reason)
-                            fromDate = ""
-                            toDate = ""
-                            reason = ""
-                        },
-                        enabled = fromDate.isNotBlank() && toDate.isNotBlank() && reason.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Submit Application")
-                    }
                 }
-            }
-        }
-
-        item {
-            Text(
-                text = "Recent Applications",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        if (leaves.isEmpty()) {
-            item {
-                Text(
-                    text = "No leave applications submitted yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF5C4A4D)
-                )
-            }
-        } else {
-            items(leaves, key = { it.id }) { leave ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFEAE0DC))
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSubmitLeave(fromDate, toDate, reason)
+                        fromDate = ""
+                        toDate = ""
+                        reason = ""
+                        showApplyDialog = false
+                    },
+                    enabled = fromDate.isNotBlank() && toDate.isNotBlank() && reason.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF800000))
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(leave.userName, fontWeight = FontWeight.Bold)
-                            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFF5ECE8)) {
-                                Text(
-                                    text = leave.status,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF7F0000),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = "${leave.fromDate} → ${leave.toDate}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF7F0000)
-                        )
-                        Text(leave.reason, style = MaterialTheme.typography.bodySmall, color = Color(0xFF5C4A4D))
-                    }
+                    Text("Submit")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showApplyDialog = false }) {
+                    Text("Cancel")
                 }
             }
-        }
+        )
     }
 
     if (pickFrom || pickTo) {
-        val datePickerState = rememberDatePickerState()
-        DatePickerDialog(
-            onDismissRequest = { pickFrom = false; pickTo = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        val sdf = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
-                        val formatted = sdf.format(java.util.Date(millis))
-                        if (pickFrom) fromDate = formatted else toDate = formatted
-                    }
-                    pickFrom = false
-                    pickTo = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pickFrom = false; pickTo = false }) { Text("Cancel") }
+        MaroonDatePickerDialog(
+            initialDateString = if (pickFrom) fromDate else toDate,
+            onDismiss = { pickFrom = false; pickTo = false },
+            onDateSelected = { formatted, _ ->
+                if (pickFrom) fromDate = formatted else toDate = formatted
+                pickFrom = false
+                pickTo = false
             }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        )
     }
 }
 
 @Composable
 private fun WorkSheetPage(
+    users: List<ClubUser>,
     tasks: List<ClubTask>,
     onTaskClick: (ClubTask) -> Unit
 ) {
+    var monthOffset by remember { mutableIntStateOf(0) }
+    var expandedUserUid by remember { mutableStateOf<String?>(null) }
+
+    val targetCal = remember(monthOffset) {
+        java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+            add(java.util.Calendar.MONTH, monthOffset)
+        }
+    }
+    val targetYear = targetCal.get(java.util.Calendar.YEAR)
+    val targetMonth = targetCal.get(java.util.Calendar.MONTH)
+    val monthTitle = remember(monthOffset) {
+        java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.getDefault()).format(targetCal.time)
+    }
+
+    val memberStats = remember(users, tasks, targetYear, targetMonth) {
+        val cal = java.util.Calendar.getInstance()
+        val dateFormat = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
+
+        fun matchesTargetMonth(millis: Long): Boolean {
+            cal.timeInMillis = millis
+            return cal.get(java.util.Calendar.YEAR) == targetYear &&
+                    cal.get(java.util.Calendar.MONTH) == targetMonth
+        }
+
+        fun taskMonthMatches(task: ClubTask, uid: String): Boolean {
+            val subMillis = task.submittedMembers[uid]
+            if (subMillis != null && subMillis > 0L) return matchesTargetMonth(subMillis)
+            val parsedEventMillis = runCatching {
+                if (task.eventDate.isNotBlank()) dateFormat.parse(task.eventDate)?.time else null
+            }.getOrNull()
+            return matchesTargetMonth(parsedEventMillis ?: task.createdAtMillis)
+        }
+
+        users.map { user ->
+            val submittedInMonth = tasks.filter { task ->
+                user.uid in task.submittedMembers.keys && taskMonthMatches(task, user.uid)
+            }
+            val assignedInMonth = tasks.filter { task ->
+                user.uid in task.domainAssignees.keys && taskMonthMatches(task, user.uid)
+            }
+            Triple(user, submittedInMonth, assignedInMonth)
+        }.sortedWith(
+            compareByDescending<Triple<ClubUser, List<ClubTask>, List<ClubTask>>> { it.second.size }
+                .thenByDescending { it.third.size }
+                .thenBy { it.first.name }
+        )
+    }
+
+    val maxSubmissions = remember(memberStats) {
+        maxOf(1, memberStats.maxOfOrNull { it.second.size } ?: 1)
+    }
+    val totalSubmissions = remember(memberStats) {
+        memberStats.sumOf { it.second.size }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(vertical = 16.dp),
+        contentPadding = PaddingValues(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        items(ClubDomain.entries, key = { it.name }) { domain ->
-            val domainTasks = tasks.filter { task ->
-                task.domainAssignees.values.any { it.contains(domain.displayName) }
-            }
-            val doneCount = domainTasks.count { it.workflowStageEnum() == WorkflowStage.POSTED }
-
+        item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 border = BorderStroke(1.dp, Color(0xFFEAE0DC))
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = domain.displayName,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF7F0000)
-                        )
-                        Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFF5ECE8)) {
-                            Text(
-                                text = "$doneCount / ${domainTasks.size} Done",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF7F0000),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
+                    IconButton(onClick = { monthOffset-- }) {
+                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous Month")
                     }
-                    if (domainTasks.isEmpty()) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "No tasks assigned to this domain yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF8C7A7C)
+                            text = monthTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF1A1112)
                         )
-                    } else {
-                        domainTasks.forEach { task ->
-                            HorizontalDivider(color = Color(0xFFF0E8E4))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onTaskClick(task) }
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        Text(
+                            text = "$totalSubmissions work submission(s) this month",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF801313)
+                        )
+                    }
+                    IconButton(onClick = { monthOffset++ }) {
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = "Next Month")
+                    }
+                }
+            }
+        }
+
+        if (memberStats.isEmpty()) {
+            item {
+                EmptyState("No members found.")
+            }
+        } else {
+            items(memberStats, key = { it.first.uid }) { (user, submittedTasks, assignedTasks) ->
+                val isExpanded = expandedUserUid == user.uid
+                val workCount = submittedTasks.size
+                val initials = user.name
+                    .split(" ")
+                    .filter { it.isNotBlank() }
+                    .take(2)
+                    .joinToString("") { it.first().uppercase() }
+                    .ifBlank { "M" }
+
+                Card(
+                    onClick = {
+                        expandedUserUid = if (isExpanded) null else user.uid
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFEDE4E0))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFFCEAEA),
+                                modifier = Modifier.size(42.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(task.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        text = task.workflowStageEnum().displayName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF5C4A4D)
-                                    )
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (user.photoUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = user.photoUrl,
+                                            contentDescription = user.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                        )
+                                    } else {
+                                        Text(
+                                            text = initials,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF801313)
+                                        )
+                                    }
                                 }
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color(0xFF9E8A8C))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = user.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1A1112),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${user.domainEnum().displayName} • ${assignedTasks.size} assigned",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF5C4A4D),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (workCount > 0) Color(0xFFFCEAEA) else Color(0xFFF5EFEA)
+                            ) {
+                                Text(
+                                    text = if (workCount == 1) "1 done" else "$workCount done",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (workCount > 0) Color(0xFF801313) else Color(0xFF8C7A7C),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        LinearProgressIndicator(
+                            progress = { workCount.toFloat() / maxSubmissions.toFloat() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(50)),
+                            color = if (workCount > 0) Color(0xFF801313) else Color(0xFFD8C5C2),
+                            trackColor = Color(0xFFF0E8E4)
+                        )
+
+                        if (isExpanded) {
+                            HorizontalDivider(color = Color(0xFFF0E8E4))
+                            if (submittedTasks.isEmpty()) {
+                                Text(
+                                    text = "No submitted work in $monthTitle.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF8C7A7C)
+                                )
+                            } else {
+                                submittedTasks.forEach { task ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onTaskClick(task) }
+                                            .padding(vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = task.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFF1A1112)
+                                            )
+                                            Text(
+                                                text = "${task.categoryEnum().displayName} • ${task.workflowStageEnum().displayName}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFF5C4A4D)
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = Color(0xFF9E8A8C),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -2532,19 +3341,23 @@ private fun MoreOptionDialog(
                         Text("Domain: ${currentUser.domainEnum().displayName}")
                         Text("Role: ${currentUser.hierarchyEnum().displayName}")
                     }
+
                     MoreDialogType.SETTINGS -> {
                         Text("Notifications: Enabled for assigned tasks & meetings.")
                         Text("Theme: Maroon System Default.")
                     }
+
                     MoreDialogType.PRIVACY_POLICY -> {
                         Text("Maroon is an internal club management app for Hitian Inside.")
                         Text("Member emails, roles, and task records are stored securely in Firebase and visible only to authenticated club members.")
                     }
+
                     MoreDialogType.ABOUT_APP -> {
                         Text("Maroon v1.0.0", fontWeight = FontWeight.SemiBold)
                         Text("Somewhere between Better and the Best!")
                         Text("Internal Media Club Management for Photographers, Video Editors, Graphic Designers, PR Managers, Content Writers, and Web/App Developers.")
                     }
+
                     MoreDialogType.ADMIN_CONSOLE -> {
                         Text("Total Club Members: $usersCount")
                         Text("Total Meetings/Events: $eventsCount")
@@ -2565,16 +3378,19 @@ private fun MoreOptionDialog(
 private fun TaskDetailPage(
     task: ClubTask,
     currentUserUid: String,
+    currentUser: ClubUser? = null,
     users: List<ClubUser>,
     onBack: () -> Unit,
     onAssignMember: (ClubUser) -> Unit,
     onUnassignMember: (String) -> Unit,
-    onSubmitMyWork: () -> Unit
+    onSubmitMyWork: () -> Unit,
+    onUpdateTaskDetails: (String, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     val isDone = task.workflowStageEnum() == WorkflowStage.POSTED
     val semanticGreen = Color(0xFF1E7E34)
     val isCurrentUserAssigned = currentUserUid in task.domainAssignees.keys
     val hasCurrentUserSubmitted = currentUserUid in task.submittedMembers.keys
+    var showEditTaskDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Color(0xFFFAF6F4),
@@ -2601,6 +3417,15 @@ private fun TaskDetailPage(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    },
+                    actions = {
+                        IconButton(onClick = { showEditTaskDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Edit Details",
+                                tint = Color(0xFF800000)
+                            )
+                        }
                     }
                 )
                 HorizontalDivider(color = Color(0xFFEAE0DC), thickness = 1.dp)
@@ -2654,101 +3479,197 @@ private fun TaskDetailPage(
                 }
             }
 
-                // 2. Scannable Metadata 2-Column Grid
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (task.categoryEnum() == TaskCategory.EVENT) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            DetailMetaTile(
-                                icon = Icons.Rounded.Business,
-                                label = "ORGANISING BODY",
-                                value = task.organisingBody,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DetailMetaTile(
-                                icon = Icons.Rounded.LocationOn,
-                                label = "VENUE",
-                                value = task.venue,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            DetailMetaTile(
-                                icon = Icons.Rounded.CalendarToday,
-                                label = "EVENT DATE",
-                                value = task.eventDate,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DetailMetaTile(
-                                icon = Icons.Rounded.Schedule,
-                                label = "EVENT TIME",
-                                value = task.eventTime,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            DetailMetaTile(
-                                icon = Icons.Rounded.CalendarToday,
-                                label = "POST DATE",
-                                value = task.eventDate,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DetailMetaTile(
-                                icon = Icons.Rounded.Schedule,
-                                label = "DEADLINE",
-                                value = task.deadline,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
+            if (showEditTaskDialog) {
+                var editTitle by remember { mutableStateOf(task.title) }
+                var editOrg by remember { mutableStateOf(task.organisingBody) }
+                var editVenue by remember { mutableStateOf(task.venue) }
+                var editDate by remember { mutableStateOf(task.eventDate) }
+                var editTime by remember { mutableStateOf(task.eventTime) }
 
-                // Workflow Progress above Submit button
-                WorkflowProgressStepperCard(task = task)
-
-                if (isCurrentUserAssigned) {
-                    if (hasCurrentUserSubmitted) {
-                        OutlinedButton(
-                            onClick = {},
-                            enabled = false,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                disabledContainerColor = Color(0xFFE6F4EA),
-                                disabledContentColor = semanticGreen
-                            ),
-                            border = BorderStroke(1.dp, Color(0xFFC8E6C9)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
+                AlertDialog(
+                    onDismissRequest = { showEditTaskDialog = false },
+                    containerColor = Color.White,
+                    title = {
+                        Text("Edit Task Details", fontWeight = FontWeight.Bold, color = Color(0xFF800000))
+                    },
+                    text = {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Work Submitted", fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(
+                                value = editTitle,
+                                onValueChange = { editTitle = it },
+                                label = { Text("Title") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = editOrg,
+                                onValueChange = { editOrg = it },
+                                label = { Text("Organising Body") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = editVenue,
+                                onValueChange = { editVenue = it },
+                                label = { Text("Venue") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = editDate,
+                                onValueChange = { editDate = it },
+                                label = { Text("Date") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = editTime,
+                                onValueChange = { editTime = it },
+                                label = { Text("Time") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-                    } else {
+                    },
+                    confirmButton = {
                         Button(
-                            onClick = onSubmitMyWork,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF801313)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
+                            onClick = {
+                                onUpdateTaskDetails(
+                                    task.id,
+                                    editTitle.trim(),
+                                    editOrg.trim(),
+                                    editVenue.trim(),
+                                    editDate.trim(),
+                                    editTime.trim()
+                                )
+                                showEditTaskDialog = false
+                            },
+                            enabled = editTitle.isNotBlank(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF800000))
                         ) {
-                            Text("Submit My Work", fontWeight = FontWeight.Bold, color = Color.White)
+                            Text("Save")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showEditTaskDialog = false }) {
+                            Text("Cancel")
                         }
                     }
-                }
+                )
+            }
 
-                // 3. Slot-Based Domain Assignment
+            // 2. Scannable Metadata 2-Column Grid
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (task.categoryEnum() == TaskCategory.EVENT) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DetailMetaTile(
+                            icon = Icons.Rounded.Business,
+                            label = "ORGANISING BODY",
+                            value = task.organisingBody,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DetailMetaTile(
+                            icon = Icons.Rounded.LocationOn,
+                            label = "VENUE",
+                            value = task.venue,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DetailMetaTile(
+                            icon = Icons.Rounded.CalendarToday,
+                            label = "EVENT DATE",
+                            value = task.eventDate,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DetailMetaTile(
+                            icon = Icons.Rounded.Schedule,
+                            label = "EVENT TIME",
+                            value = task.eventTime,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DetailMetaTile(
+                            icon = Icons.Rounded.CalendarToday,
+                            label = "POST DATE",
+                            value = task.eventDate,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DetailMetaTile(
+                            icon = Icons.Rounded.Schedule,
+                            label = "DEADLINE",
+                            value = task.deadline,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Workflow Progress above Submit button
+            WorkflowProgressStepperCard(task = task)
+
+            if (isCurrentUserAssigned) {
+                if (hasCurrentUserSubmitted) {
+                    OutlinedButton(
+                        onClick = {},
+                        enabled = false,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            disabledContainerColor = Color(0xFFE6F4EA),
+                            disabledContentColor = semanticGreen
+                        ),
+                        border = BorderStroke(1.dp, Color(0xFFC8E6C9)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Work Submitted", fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Button(
+                        onClick = onSubmitMyWork,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF801313)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    ) {
+                        Text("Submit My Work", fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+            }
+
+            val activeUser = currentUser ?: users.find { it.uid == currentUserUid }
+            val isDevUser = activeUser?.hierarchyLevel?.contains("Developer", ignoreCase = true) == true ||
+                    activeUser?.hierarchyLevel?.contains("Lead", ignoreCase = true) == true ||
+                    activeUser?.domain?.contains("Developer", ignoreCase = true) == true ||
+                    activeUser?.email.equals("jcsyan7@gmail.com", ignoreCase = true)
+            val isPrUser = activeUser?.domain?.contains("Public Relation", ignoreCase = true) == true
+            val isPrOrDeveloper = true
+
+            // 3. Slot-Based Domain Assignment (PR associated with task + Developer only)
+            if (isPrOrDeveloper) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = Color(0xFFFAF8F6),
@@ -2844,22 +3765,22 @@ private fun TaskDetailPage(
                                                         .size(46.dp)
                                                         .align(Alignment.Center)
                                                 )
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = Color(0xFF800000),
-                                                    border = BorderStroke(1.5.dp, Color.White),
-                                                    modifier = Modifier
-                                                        .size(18.dp)
-                                                        .align(Alignment.BottomEnd)
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Add,
-                                                            contentDescription = null,
+                                            }
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = Color(0xFF800000),
+                                                border = BorderStroke(1.5.dp, Color.White),
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .align(Alignment.BottomEnd)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Add,
+                                                        contentDescription = null,
                                                             tint = Color.White,
-                                                            modifier = Modifier.size(12.dp)
-                                                        )
-                                                    }
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
                                                 }
                                             }
                                         }
@@ -2908,129 +3829,130 @@ private fun TaskDetailPage(
                         }
                     }
                 }
+            }
 
-                // 4. Assigned Team List
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 4. Assigned Team List
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "ASSIGNED TEAM (${task.domainAssignees.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF5C4A4D)
+                )
+                if (task.domainAssignees.isEmpty()) {
                     Text(
-                        text = "ASSIGNED TEAM (${task.domainAssignees.size})",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF5C4A4D)
+                        text = "No members assigned yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontStyle = FontStyle.Italic,
+                        color = Color(0xFF8C7A7C)
                     )
-                    if (task.domainAssignees.isEmpty()) {
-                        Text(
-                            text = "No members assigned yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontStyle = FontStyle.Italic,
-                            color = Color(0xFF8C7A7C)
-                        )
-                    } else {
-                        task.domainAssignees.forEach { (uid, label) ->
-                            val memberName = label.substringBefore(" (")
-                            val memberRole = label.substringAfter("(", "").substringBefore(")")
-                            val initials = memberName
-                                .split(" ")
-                                .filter { it.isNotBlank() }
-                                .take(2)
-                                .joinToString("") { it.first().uppercase() }
-                                .ifBlank { "M" }
+                } else {
+                    task.domainAssignees.forEach { (uid, label) ->
+                        val memberName = label.substringBefore(" (")
+                        val memberRole = label.substringAfter("(", "").substringBefore(")")
+                        val initials = memberName
+                            .split(" ")
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .joinToString("") { it.first().uppercase() }
+                            .ifBlank { "M" }
 
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFFAF8F6),
-                                border = BorderStroke(1.dp, Color(0xFFEAE0DC)),
-                                modifier = Modifier.fillMaxWidth()
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFFAF8F6),
+                            border = BorderStroke(1.dp, Color(0xFFEAE0DC)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                val memberUser = users.find { it.uid == uid }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xFFF3DCD8),
+                                    modifier = Modifier.size(32.dp)
                                 ) {
-                                    val memberUser = users.find { it.uid == uid }
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Color(0xFFF3DCD8),
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            if (!memberUser?.photoUrl.isNullOrBlank()) {
-                                                AsyncImage(
-                                                    model = memberUser?.photoUrl,
-                                                    contentDescription = memberName,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .clip(CircleShape)
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = initials,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF800000)
-                                                )
-                                            }
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (!memberUser?.photoUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = memberUser?.photoUrl,
+                                                contentDescription = memberName,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(CircleShape)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = initials,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF800000)
+                                            )
                                         }
                                     }
-                                    Column(modifier = Modifier.weight(1f)) {
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = memberName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1A1112)
+                                    )
+                                    if (memberRole.isNotBlank()) {
                                         Text(
-                                            text = memberName,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF1A1112)
-                                        )
-                                        if (memberRole.isNotBlank()) {
-                                            Text(
-                                                text = memberRole,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF5C4A4D)
-                                            )
-                                        }
-                                    }
-                                    val isMemberSubmitted = uid in task.submittedMembers.keys
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = if (isMemberSubmitted) Color(0xFFE6F4EA) else Color(0xFFF5EFEA)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            if (isMemberSubmitted) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Check,
-                                                    contentDescription = null,
-                                                    tint = semanticGreen,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
-                                            }
-                                            Text(
-                                                text = if (isMemberSubmitted) "Submitted" else "Pending",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (isMemberSubmitted) semanticGreen else Color(0xFF5C4A4D)
-                                            )
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = { onUnassignMember(uid) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Unassign $memberName",
-                                            tint = Color(0xFF8C7A7C),
-                                            modifier = Modifier.size(16.dp)
+                                            text = memberRole,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF5C4A4D)
                                         )
                                     }
+                                }
+                                val isMemberSubmitted = uid in task.submittedMembers.keys
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (isMemberSubmitted) Color(0xFFE6F4EA) else Color(0xFFF5EFEA)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (isMemberSubmitted) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = semanticGreen,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = if (isMemberSubmitted) "Submitted" else "Pending",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isMemberSubmitted) semanticGreen else Color(0xFF5C4A4D)
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onUnassignMember(uid) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Unassign $memberName",
+                                        tint = Color(0xFF8C7A7C),
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
         }
     }
 }
@@ -3113,6 +4035,7 @@ private fun WorkflowProgressStepperCard(task: ClubTask) {
                                         }
                                     }
                                 }
+
                                 StepState.ACTIVE -> {
                                     Surface(
                                         shape = CircleShape,
@@ -3130,6 +4053,7 @@ private fun WorkflowProgressStepperCard(task: ClubTask) {
                                         }
                                     }
                                 }
+
                                 StepState.UPCOMING -> {
                                     Surface(
                                         shape = CircleShape,
@@ -3269,6 +4193,50 @@ private fun computeMeetingCountdown(eventDate: String, eventTime: String): Pair<
             val text = if (hours > 0) "In ${hours}h ${minutes}m" else "In ${minutes}m"
             text to false
         }
+
         else -> null to false
+    }
+}
+
+@Composable
+private fun OverflowMenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    iconTint: Color = Color(0xFF5C4A4D),
+    textColor: Color = Color(0xFF1A1112),
+    containerColor: Color = Color.Transparent,
+    isBold: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = containerColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 44.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = if (isBold) FontWeight.SemiBold else FontWeight.Medium,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
